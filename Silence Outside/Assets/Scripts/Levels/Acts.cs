@@ -1,0 +1,723 @@
+using System.Collections;
+using UnityEngine;
+
+namespace Silence
+{
+    public static class ActOneBuilder
+    {
+        public static LevelSetup Build(GameDirector d) { return ActBuilder.Build(d, 1); }
+    }
+
+    public static class ActTwoBuilder
+    {
+        public static LevelSetup Build(GameDirector d) { return ActBuilder.Build(d, 2); }
+    }
+
+    /// <summary>
+    /// 两幕共用同一尊"空心"巨人，但关卡完全在巨人体内：
+    /// 从掌心石门被送进胸腔下层的落脚石，沿贴着胸腔内壁盘旋向上的石阶走到额顶祭坛。
+    /// 两幕的机关完全不同：
+    ///   第一幕（声音与工具）：铃声门 → 压板门（留石子）→ 三灯图案门 → 双压板门 → 安静门
+    ///   第二幕（光与影）：熄灯门 → 星序门（1→2→3）→ 双生交替门 → 蹲影门
+    /// 石板字母顺序打乱，HUD 不显示目标单词，只有到额顶祭坛打开拼词界面时才揭晓。
+    /// </summary>
+    public static class ActBuilder
+    {
+        // 关卡数 = 单词字母数：第一幕 WATCH 五个字母 → 五关；第二幕 EXIGUOUS 八个字母 → 八关。
+        // 每一关只放一块该关的石板，解开这一关出口的机关后通往下一关。
+        static readonly string[][] StageNames =
+        {
+            new string[] { "手 掌", "下 腔", "中 腔", "上 腔", "腔 顶" },
+            new string[] { "云 隙", "星 阶", "灯 廊", "双 生", "影 门", "风 廊", "静 台", "穹 顶" }
+        };
+
+        static readonly string[][] StageLines =
+        {
+            new string[] {
+                "你已经在它体内了。先学会不出声。",
+                "石阶记得每一次被踩过的声响。",
+                "在它的呼吸之间行走。",
+                "越往上，越要像影子。",
+                "它听见的不是声音，是躁动。" },
+            new string[] {
+                "这里没有大地，只有它的骨腔，和窗外的天空。",
+                "星子落在石阶上，等着你按次序去碰。",
+                "三盏灯，只许中间那一盏睁着。",
+                "两扇门轮流呼吸，别夹在它们中间。",
+                "它闭着眼，但仍在看。",
+                "风从四面的大窗灌进来 —— 起风时，蹲下。",
+                "它只追会动的东西。",
+                "五颗星，从一数到五。" }
+        };
+
+        // 每一关进入时弹出的碑文提示：全部写成谜语，只给意象与线索，不直接说该按哪个开关
+        static readonly string[][] Riddles =
+        {
+            new string[] {
+                "碑文：它听得见你每一步，却听不得一声清响 —— 响过之后，它会闭眼片刻。",
+                "碑文：门只为『替你留下来的重量』让路；你一抬脚，它便翻脸。",
+                "碑文：门楣上的三只眼，要照着刻痕学它的呼吸：睁开、合上、再睁开。",
+                "碑文：一个肩膀扛不动它；等两块都沉下去，门才相信这是真的重量。",
+                "碑文：你越急，它越醒；你静下来，它才肯把门让开。" },
+            new string[] {
+                "碑文：把四只眼全都点亮 —— 别信那只让你眼前一黑的手。",
+                "碑文：五颗星，轻的先落，重的后落；最重的那颗要等四颗之后。",
+                "碑文：三只眼里，只许中间那一只睁着；两旁都要合上。",
+                "碑文：它们轮流喘气：一扇张嘴，一扇合唇；你只许活在张嘴里，脚步不能慢。",
+                "碑文：它只看见站着的人；把自己折矮一半，稳稳地等一会儿。",
+                "碑文：风认得出站着的人；你伏低身子，它就当你是石阶。",
+                "碑文：它只追会动的东西。让影子先走，你留在原地，久一点。",
+                "碑文：五颗星，轻的先落，重的后落；最重的那颗要等四颗之后。" }
+        };
+
+        // 每一关的“关卡落脚石”（这里有触发器与该关出口的机关闸门）
+        static readonly int[] ZoneIdx1 = { 1, 5, 10, 15, 18 };
+        static readonly int[] ZoneIdx2 = { 1, 3, 5, 7, 9, 11, 13, 15 };
+        // 每一关的符文石板所在落脚石：都在该关机关之后的下一块落脚石上（过关才能拿到）
+        static readonly int[] TabletNodes1 = { 2, 6, 11, 16, 19 };
+        static readonly int[] TabletNodes2 = { 2, 4, 6, 9, 10, 12, 14, 16 };
+
+        public static LevelSetup Build(GameDirector d, int act)
+        {
+            bool sky = act == 2;
+            float s = sky ? 1.26f : 1f;
+            GameObject root = new GameObject(act == 1 ? "ActOne" : "ActTwo");
+            LevelSetup setup = root.AddComponent<LevelSetup>();
+            Transform t = root.transform;
+
+            BuildEnvironment(t, sky);
+            ColossusRig rig = Colossus.Build(t, s, sky, null);
+            setup.Rig = rig;
+            d.Player.KillY = sky ? -55f : -400f;
+
+            TrialStage.ResetFor(act);
+            if (sky) SkyGrid.Build(t, new Vector3(0f, 96f, -330f), 430f, 260f, 15, 1f);
+
+            BuildInteriorLights(t, s, sky);
+            BuildChains(t, sky, s);
+            BuildPerceptionZones(t, rig, sky);
+
+            string word = sky ? "EXIGUOUS" : "WATCH";
+            // 字母顺序打乱：收集顺序拼不出单词，只有到了额顶祭坛看到谜语才知道要拼什么
+            char[] letters = sky ? new char[] { 'E', 'U', 'X', 'G', 'S', 'I', 'O', 'U' } : new char[] { 'T', 'W', 'H', 'A', 'C' };
+            int[] stageNodes = sky ? ZoneIdx2 : ZoneIdx1;
+            int[] tabletNodes = sky ? TabletNodes2 : TabletNodes1;
+            int stageCount = letters.Length;   // 一关一个字母
+
+            // 节碑：立在对应落脚石旁边 2.5m 处（纯装饰，无碰撞）
+            for (int st = 0; st < stageCount; st++)
+            {
+                Vector3 bp = BeaconSpot(rig, stageNodes[st], st, s);
+                StageBeacon bc = Trials.Beacon(t, bp, act, st + 1, 0.78f * s);
+                if (bc != null) Prim.StripColliders(bc.gameObject);
+            }
+
+            // 关卡触发点：进入即报关名、设检查点、自动存档，并弹出本关出口的碑文
+            StageId baseId = sky ? StageId.Act2_1 : StageId.Act1_1;
+            for (int st = 0; st < stageCount; st++)
+            {
+                int idx = stageNodes[st];
+                Vector3 wp = rig.P[idx];
+                Vector3 check = wp + Vector3.up * 0.15f;
+                StageId sid = (StageId)((int)baseId + st);
+                int captured = st;
+                ZoneTrigger z = ZoneTrigger.Create(t, wp + Vector3.up * 1f, new Vector3(6.4f, 6.4f, 6.4f), "stage" + sid);
+                z.OnEnter = delegate
+                {
+                    TrialStage.Set(captured + 1);
+                    d.EnterStage(sid, check, rig.SpawnYaw, "第 " + Num(captured + 1) + " 关",
+                        StageNames[act - 1][captured], StageLines[act - 1][captured],
+                        Objective(act, word, captured));
+                    MechanicToast(act, captured);
+                    string rid = Riddles[act - 1][captured];
+                    // 第一关先播"你在体内"的提示，再播本关的碑文，避免两条提示重叠
+                    if (!string.IsNullOrEmpty(rid) && HUD.I != null) HUD.I.StartCoroutine(ToastLater(rid, captured == 0 ? 10.8f : 3.8f));
+                };
+            }
+
+            // 石板：每一关恰好一块，放在本关机关之后的落脚石上（必须先解开本关机关才拿得到）
+            for (int k = 0; k < stageCount; k++)
+                PlaceTablet(t, rig, tabletNodes[k], letters[k], -0.8f, -0.5f, s);
+
+            // 额顶祭坛（只给谜语，不直接给单词）
+            AltarPuzzle altar = AltarPuzzle.Build(t, rig.AltarSpot, 0f, word, act);
+            altar.Riddle = sky
+                ? "『微小到几乎看不见，却是它眼里最要紧的东西。』（八个字母的英文词）"
+                : "『它既是腕上的表，也是彻夜的守望。』（五个字母的英文词）";
+            if (sky) altar.transform.localScale = Vector3.one * 1.1f;
+
+            // 每节出口的符文闸门与机关
+            if (!sky) BuildActOnePuzzles(t, rig, s);
+            else BuildActTwoPuzzles(t, rig, s);
+
+            // 每次踏上途经的落脚石都更新检查点（摔下去不用从头爬）
+            for (int ni = 2; ni < rig.P.Length - 1; ni++)
+            {
+                int captured = ni;
+                ZoneTrigger cp = ZoneTrigger.Create(t, rig.P[ni] + Vector3.up * 0.9f, new Vector3(2.6f, 2.6f, 2.6f), "cp" + ni);
+                cp.OnEnter = delegate
+                {
+                    if (GameDirector.I == null || GameState.Stage == StageId.Prologue) return;
+                    Vector3 p = rig.P[captured] + Vector3.up * 0.25f;
+                    GameDirector.I.SetCheckpoint(p, GameDirector.I.Cam != null ? GameDirector.I.Cam.Yaw : 0f, GameState.Stage);
+                };
+            }
+
+            // 掌心石门：从掌心穿过石门即被送进巨人体内（两幕共用）
+            rig.Spawn = BuildPalmGate(t, rig, s);
+            setup.Spawn = rig.Spawn;
+            setup.SpawnYaw = rig.SpawnYaw;
+
+            // 掉到胸腔地板（摔倒地上）→ 显示失败并回到上一存档点
+            AbyssGuard guard = new GameObject("AbyssGuard").AddComponent<AbyssGuard>();
+            guard.transform.SetParent(t, false);
+            guard.LimitY = 57.08f * s;
+
+            d.SetCheckpoint(rig.Spawn, rig.SpawnYaw, (StageId)((int)baseId));
+            return setup;
+        }
+
+        // ---------------- 环境 ----------------
+
+        static void BuildEnvironment(Transform t, bool sky)
+        {
+            if (!sky)
+            {
+                Env.Ground(t, 380f, Pal.StoneFloor, 0f);
+                Env.CaveShell(t, 165f, 140f, 24, Pal.StoneWall);
+                Env.Key(t, new Vector3(-0.35f, -1f, -0.5f), new Color(0.62f, 0.72f, 0.92f), 2.2f, true);
+                Env.Point(t, new Vector3(30f, 14f, 40f), new Color(1f, 0.72f, 0.45f), 220f, 5.0f);
+                Env.Point(t, new Vector3(-20f, 10f, -30f), new Color(0.45f, 0.7f, 1f), 200f, 4.2f);
+                Env.Point(t, new Vector3(0f, 24f, 0f), new Color(0.55f, 0.8f, 1f), 190f, 4.6f);
+                Env.Dust(t, new Vector3(0f, 34f, 6f), new Vector3(230f, 90f, 230f), 80, 0.05f, 0.30f, new Color(0.72f, 0.82f, 1f, 0.30f));
+                Env.Ruins(t, 130f, 18, Pal.StoneWall, 0f);
+                for (int i = 0; i < 5; i++)
+                    Env.Point(t, new Vector3(Mathf.Cos(i * 1.3f) * 90f, 6f, Mathf.Sin(i * 1.3f) * 90f), new Color(1f, 0.62f, 0.35f), 130f, 3.4f);
+                for (int i = 0; i < 6; i++)
+                {
+                    float a = i / 6f * Mathf.PI * 2f;
+                    Vector3 p = new Vector3(Mathf.Cos(a) * 22f, 0f, Mathf.Sin(a) * 22f);
+                    Prim.Cyl(t, p + Vector3.up * 0.7f, 0.55f, 1.4f, Pal.StoneGiantDark);
+                    Prim.Glow(t, p + Vector3.up * 1.5f, new Vector2(1.4f, 1.4f), Quaternion.identity, Pal.GlowWarm);
+                    Env.Point(t, p + Vector3.up * 1.7f, new Color(1f, 0.62f, 0.34f), 13f, 3.2f);
+                    Env.Embers(t, p + Vector3.up * 1.5f, new Vector3(0.8f, 0.3f, 0.8f), 10, new Color(1f, 0.6f, 0.3f, 0.8f));
+                }
+            }
+            else
+            {
+                // 第二幕：高空 —— 蓝天、云海在脚下和身边、日光照进巨人的窗（整体亮度压低了一点，别太刺眼）
+                Env.SkyDome(t, new Color(0.18f, 0.31f, 0.56f), new Color(0.56f, 0.64f, 0.75f));
+                Env.Key(t, new Vector3(0.45f, -0.62f, -0.35f), new Color(1f, 0.93f, 0.82f), 1.12f, true);
+                Env.Point(t, new Vector3(0f, 60f, 0f), new Color(0.62f, 0.76f, 0.92f), 260f, 0.95f);
+                Env.Dust(t, new Vector3(0f, 60f, 0f), new Vector3(300f, 140f, 300f), 130, 0.04f, 0.22f, new Color(0.78f, 0.86f, 0.96f, 0.40f));
+                for (int i = 0; i < 7; i++)
+                {
+                    float a = i / 7f * Mathf.PI * 2f;
+                    Env.CloudBank(t, new Vector3(Mathf.Cos(a) * 105f, -34f + Mathf.Sin(i * 2f) * 22f, Mathf.Sin(a) * 105f), 120f, 46f, 0.55f);
+                }
+                Env.CloudBank(t, new Vector3(0f, -46f, 0f), 260f, 60f, 0.75f);
+                // 与巨人同高的云层：从胸腔的大窗和天窗望出去就能看到云在流动
+                for (int i = 0; i < 10; i++)
+                {
+                    float a = (i / 10f) * Mathf.PI * 2f + 0.3f;
+                    float rad = (i % 2 == 0) ? 46f : 76f;
+                    float cy = (i % 2 == 0) ? 34f + (i % 3) * 15f : 42f + (i % 4) * 16f;
+                    Env.CloudBank(t, new Vector3(Mathf.Cos(a) * rad, cy, Mathf.Sin(a) * rad), 48f, 18f, 0.52f);
+                }
+            }
+        }
+
+        /// <summary>胸腔内部照明：沿中轴上下布置几盏无阴影点光；第二幕偏冷白、更亮，像高空日光。</summary>
+        static void BuildInteriorLights(Transform t, float s, bool sky)
+        {
+            float[] ys = { 59.5f, 64.3f, 69.1f, 73.9f, 78.0f };
+            for (int i = 0; i < ys.Length; i++)
+            {
+                Color c = sky
+                    ? ((i % 2 == 0) ? new Color(0.84f, 0.93f, 1f) : new Color(1f, 0.95f, 0.86f))
+                    : ((i % 2 == 0) ? new Color(1f, 0.84f, 0.66f) : new Color(0.72f, 0.84f, 1f));
+                Env.Point(t, new Vector3(0f, ys[i] * s, 1.5f * s), c, 27f * s, sky ? 2.0f : 2.3f);
+            }
+            if (sky)
+            {
+                // 从天窗直落下来的日光（亮度收着点，别太亮）
+                Env.Point(t, new Vector3(0f, 79.2f * s, -8.4f * s), new Color(0.86f, 0.92f, 1f), 30f * s, 2.1f);
+                Env.Point(t, new Vector3(0f, 62f * s, -4f * s), new Color(0.82f, 0.88f, 1f), 24f * s, 1.2f);
+            }
+        }
+
+        static void BuildChains(Transform t, bool sky, float s)
+        {
+            if (sky)
+            {
+                Vector3 a = new Vector3(21f * s, 82f * s, -6f * s);
+                Env.Chain(t, a, a + new Vector3(0f, 180f * s, 0f), 2.4f * s, 24);
+                Vector3 b = new Vector3(-21f * s, 82f * s, -2f * s);
+                Env.Chain(t, b, b + new Vector3(0f, 170f * s, 0f), 2.0f * s, 22);
+            }
+            else
+            {
+                Vector3 a = new Vector3(0f, 84f * s, 0f);
+                Env.Chain(t, a, a + Vector3.up * 48f * s, 1.8f * s, 16);
+            }
+        }
+
+        static void BuildPerceptionZones(Transform t, ColossusRig rig, bool sky)
+        {
+            float m = sky ? 1.5f : 1f;   // 第二幕整体敏感度明显高于第一幕
+            Zone(t, rig, 1, 4, 0.72f * m, "入口腔");
+            Zone(t, rig, 5, 9, 0.82f * m, "下层腔");
+            Zone(t, rig, 10, 14, 0.95f * m, "中层腔");
+            Zone(t, rig, 15, 17, 1.05f * m, "上层腔");
+            Zone(t, rig, 18, 20, 1.15f * m, "腔顶");
+            Zone(t, rig, 21, 22, 0.65f * m, "额顶");
+        }
+
+        // ---------------- 机关（第一幕：声音与工具） ----------------
+
+        static void BuildActOnePuzzles(Transform t, ColossusRig rig, float s)
+        {
+            // 第一节出口：铃声门（摇响静默铃时开门）
+            {
+                RuneGate g = GateAt(t, rig, 1, s, out Vector3 dir, out Vector3 lat);
+                BellGate bg = g.gameObject.AddComponent<BellGate>();
+                bg.Gate = g;
+                // 门楣上挂一只"听者之眼"
+                Prim.Sph(g.transform, new Vector3(0f, 3.55f * s, -0.38f * s), 0.2f * s, Pal.StoneLight, "Listener");
+                Prim.Glow(g.transform, new Vector3(0f, 3.55f * s, -0.6f * s), new Vector2(0.6f * s, 0.26f * s), Quaternion.identity, Pal.GlowCyan);
+                // 起点静石：补满铃与石子（放在石板对侧）
+                RestockAt(t, rig, 1, 0.85f, -0.4f, s);
+            }
+
+            // 第二节出口：单压板门（踩上去会开门，但一离开就关 —— 要把石子留在板上）
+            {
+                RuneGate g = GateAt(t, rig, 5, s, out Vector3 dir, out Vector3 lat);
+                Plate pl = Plate.Create(t, rig.P[5] + dir * (-0.12f * s) + lat * (0.68f * s) + Vector3.up * 0.02f, s);
+                PlateGate pg = g.gameObject.AddComponent<PlateGate>();
+                pg.Gate = g;
+                pg.Plates = new Plate[] { pl };
+                pg.Latch = false;
+                RiddleAt(t, rig, 4, Riddles[0][1], s);
+                RestockAt(t, rig, 13, -0.8f, -0.4f, s);
+            }
+
+            // 第三节出口：三灯图案门（门楣三盏灯要调成 明·暗·明）
+            {
+                RuneGate g = GateAt(t, rig, 10, s, out Vector3 dir, out Vector3 lat);
+                LampGate lg = LampGate.Attach(g, new bool[] { true, true, true }, new bool[] { true, false, true },
+                    "三盏灯与门楣的印子一致 —— 闸门打开", s);
+                float yaw = Mathf.Atan2(-dir.x, -dir.z) * Mathf.Rad2Deg;
+                for (int k = 0; k < 3; k++)
+                {
+                    int idx = k;
+                    Lever lv = Lever.Create(t, rig.P[10] + dir * (-0.9f * s) + lat * ((k - 1) * 0.78f * s),
+                        yaw, s, "扳动第 " + Num(k + 1) + " 盏灯的开关");
+                    lv.OnUse = delegate { lg.Toggle(idx); };
+                }
+                RiddleAt(t, rig, 9, Riddles[0][2], s);
+            }
+
+            // 第四节出口：双压板门（两块都压下才开，且开一次就锁住）
+            {
+                RuneGate g = GateAt(t, rig, 15, s, out Vector3 dir, out Vector3 lat);
+                Plate pa = Plate.Create(t, rig.P[15] + dir * (-0.55f * s) + lat * (-0.9f * s) + Vector3.up * 0.02f, s);
+                Plate pb = Plate.Create(t, rig.P[15] + dir * (-0.55f * s) + lat * (0.9f * s) + Vector3.up * 0.02f, s);
+                PlateGate pg = g.gameObject.AddComponent<PlateGate>();
+                pg.Gate = g;
+                pg.Plates = new Plate[] { pa, pb };
+                pg.Latch = true;
+                RiddleAt(t, rig, 14, Riddles[0][3], s);
+            }
+
+            // 第五节出口：安静门（感知降到 45 以下才开，涨到 76 以上又关）
+            {
+                RuneGate g = GateAt(t, rig, 18, s, out Vector3 dir, out Vector3 lat);
+                CalmGate cg = g.gameObject.AddComponent<CalmGate>();
+                cg.Gate = g;
+                RiddleAt(t, rig, 17, Riddles[0][4], s);
+                RestockAt(t, rig, 20, -0.8f, -0.4f, s);
+            }
+        }
+
+        // ---------------- 机关（第二幕：光、星序、节拍、潜行） ----------------
+
+        static void BuildActTwoPuzzles(Transform t, ColossusRig rig, float s)
+        {
+            // 八关八道机关：闸门都设在奇数落脚石（1,3,5,7,9,11,13,15）的出口，
+            // 符文石板放在机关之后的下一块落脚石（2,4,6,9,10,12,14,16）——必须先过关才能拿到本关符文。
+            for (int k = 0; k < 8; k++)
+                RiddleAt(t, rig, ZoneIdx2[k], Riddles[1][k], s);
+
+            float yaw;
+
+            // 第 1 关（P1 出口）：四灯全亮 —— 一共四盏灯（初始全灭）；
+            // 并排三个开关：左管第 1 盏、中间开关管中间两盏、右管第 4 盏；三个各扳一次 → 四盏全亮才算过关。
+            // 旁边多出来的“旧阀”留着当误导：一扳四盏灯全灭。
+            {
+                RuneGate g = GateAt(t, rig, 1, s, out Vector3 dir, out Vector3 lat);
+                LampGate lg = LampGate.Attach(g, new bool[] { false, false, false, false }, new bool[] { true, true, true, true },
+                    "四只眼都亮了 —— 闸门打开", s);
+                yaw = Mathf.Atan2(-dir.x, -dir.z) * Mathf.Rad2Deg;
+                Lever lv1 = Lever.Create(t, rig.P[1] + dir * (-0.9f * s) + lat * (-0.62f * s), yaw, s, "左边灯的开关");
+                lv1.OnUse = delegate { lg.Toggle(0); };
+                Lever lv2 = Lever.Create(t, rig.P[1] + dir * (-0.9f * s), yaw, s, "中间两盏灯的开关");
+                lv2.OnUse = delegate { lg.TogglePair(1, 2); };
+                Lever lv3 = Lever.Create(t, rig.P[1] + dir * (-0.9f * s) + lat * (0.62f * s), yaw, s, "右边灯的开关");
+                lv3.OnUse = delegate { lg.Toggle(3); };
+                bool valveDown = false;   // 旧阀：扳下时四盏灯全灭、开关失效；拨回去灯才重新听开关的话
+                Lever trap = Lever.Create(t, rig.P[1] + dir * (0.15f * s) + lat * (-1.0f * s), yaw, s, "旧阀");
+                trap.OnUse = delegate
+                {
+                    valveDown = !valveDown;
+                    lg.SetBlockAll(valveDown);
+                    if (HUD.I != null)
+                        HUD.I.Toast(valveDown ? "旧阀被扳下了 —— 四盏灯全灭，开关也没反应了。" : "旧阀拨回去了 —— 灯重新听三个开关的话。", 2.8f);
+                };
+            }
+
+            // 第 2 关（P3 出口）：星序门·五 —— 五根星桩（4 / 2 / 5 / 1 / 3 个光点），按 1→2→3→4→5 触碰，错一次重来
+            {
+                RuneGate g = GateAt(t, rig, 3, s, out Vector3 dir, out Vector3 lat);
+                StarGate sg = StarGate.Attach(g, 5, s);
+                int[] ranks = new int[] { 4, 2, 5, 1, 3 };
+                for (int k = 0; k < 5; k++)
+                    StarPillar.Create(t, rig.P[3] + dir * (-1.0f * s) + lat * ((k - 2) * 0.55f * s), sg, ranks[k], s);
+            }
+
+            // 第 3 关（P5 出口）：三灯留中间 —— 初始 亮·灭·亮，只留中间那盏（左右要关、中间要开，三个开关都要动）
+            {
+                RuneGate g = GateAt(t, rig, 5, s, out Vector3 dir, out Vector3 lat);
+                LampGate lg = LampGate.Attach(g, new bool[] { true, false, true }, new bool[] { false, true, false },
+                    "只留中间那盏 —— 闸门打开", s);
+                yaw = Mathf.Atan2(-dir.x, -dir.z) * Mathf.Rad2Deg;
+                string[] names = new string[] { "左边灯的开关", "中间灯的开关", "右边灯的开关" };
+                for (int k = 0; k < 3; k++)
+                {
+                    int idx = k;
+                    Lever lv = Lever.Create(t, rig.P[5] + dir * (-1.0f * s) + lat * ((k - 1) * 0.6f * s), yaw, s, names[k]);
+                    lv.OnUse = delegate { lg.Toggle(idx); };
+                }
+            }
+
+            // 第 4 关（P7 出口与 P8 出口）：双生门 —— 两扇闸门轮流呼吸（周期更短），等它张开再一口气穿过
+            {
+                RuneGate ga = GateAt(t, rig, 7, s, out Vector3 dir, out Vector3 lat);
+                RuneGate gb = GateAt(t, rig, 8, s, out Vector3 dir2, out Vector3 lat2);
+                OscGate og = ga.gameObject.AddComponent<OscGate>();
+                og.A = ga;
+                og.B = gb;
+                og.Period = 1.9f;
+            }
+
+            // 第 5 关（P9 出口）：蹲影门 —— 在门前蹲下保持片刻，它就把你当影子
+            {
+                RuneGate g = GateAt(t, rig, 9, s, out Vector3 dir, out Vector3 lat);
+                CrouchGate cg = g.gameObject.AddComponent<CrouchGate>();
+                cg.Gate = g;
+            }
+
+            // 第 6 关（P11 之后）：风隙走廊（P12~P13）—— 微风 3 秒后立刻接强风；蹲下不受风，站着被慢慢吹向边缘
+            {
+                Vector3 min = rig.P[12], max = rig.P[12];
+                for (int i = 12; i <= 13; i++)
+                {
+                    min = Vector3.Min(min, rig.P[i]);
+                    max = Vector3.Max(max, rig.P[i]);
+                }
+                Vector3 center = (min + max) * 0.5f + Vector3.up * 0.9f * s;
+                Vector3 size = (max - min) + new Vector3(4.6f, 5.5f, 4.6f) * s;
+                Vector3 radial = new Vector3(center.x, 0f, center.z - 1.5f * s);
+                if (radial.sqrMagnitude < 0.01f) radial = Vector3.right;
+                radial.Normalize();
+
+                GameObject gz = new GameObject("GustZone");
+                gz.transform.SetParent(t, false);
+                gz.transform.localPosition = center;
+                GustZone gust = gz.AddComponent<GustZone>();
+                gust.Size = size;
+                gust.Direction = radial;
+                gust.CalmTime = 1.7f;
+                gust.LightTime = 3.0f;
+                gust.StrongTime = 2.6f;
+                gust.LightForce = 3.8f;
+                gust.StrongForce = 9.0f;
+                gust.Motes = Trials.WindStreaks(t, center, size, radial, 34, 1.2f);   // 蓝色风纹：只在起风时显示
+            }
+
+            // 第 7 关（P13 出口）：静候门 —— 站定不动约 1 秒，它就把你当成石头
+            {
+                RuneGate g = GateAt(t, rig, 13, s, out Vector3 dir, out Vector3 lat);
+                StillGate st = g.gameObject.AddComponent<StillGate>();
+                st.Gate = g;
+            }
+
+            // 第 8 关（P15 出口）：星序门·五 —— 五根星桩（2 / 5 / 1 / 3 / 4 个光点），按 1→2→3→4→5 触碰，错一次重来
+            {
+                RuneGate g = GateAt(t, rig, 15, s, out Vector3 dir, out Vector3 lat);
+                StarGate sg = StarGate.Attach(g, 5, s);
+                int[] ranks = new int[] { 2, 5, 1, 3, 4 };
+                for (int k = 0; k < 5; k++)
+                    StarPillar.Create(t, rig.P[15] + dir * (-1.0f * s) + lat * ((k - 2) * 0.55f * s), sg, ranks[k], s);
+            }
+
+            RestockAt(t, rig, 16, 0.0f, 0.85f, s);
+        }
+
+        // ---------------- 入口石门 ----------------
+
+        /// <summary>
+        /// 掌心石门：立在掌心起点前面 1.3m（避开手掌石板），穿过去就被送进巨人体内（P[1]）。
+        /// 返回的是玩家在掌心的出生点。
+        /// </summary>
+        static Vector3 BuildPalmGate(Transform t, ColossusRig rig, float s)
+        {
+            Vector3 palm = rig.P[0];
+            Vector3 flat = new Vector3(36f - 44f, 0f, 18f - 30f);
+            flat.Normalize();
+            Vector3 gate = palm + flat * (1.3f * s);
+            gate.y = palm.y + 0.02f;
+            Quaternion rot = Quaternion.LookRotation(flat, Vector3.up);
+
+            GameObject g = new GameObject("PalmGate");
+            g.transform.SetParent(t, false);
+            g.transform.position = gate;
+            g.transform.rotation = rot;
+
+            float W = 3.4f * s, H = 5.6f * s;
+            for (int i = -1; i <= 1; i += 2)
+            {
+                Prim.Box(g.transform, new Vector3(i * W, 0.3f * s, 0f), new Vector3(1.4f * s, 2.4f * s, 1.4f * s), Pal.BronzeDark, "GateBase");
+                Prim.Box(g.transform, new Vector3(i * W, H * 0.5f, 0f), new Vector3(1.0f * s, H, 1.0f * s), Pal.StoneGiantDark, "GatePost");
+                Prim.Glow(g.transform, new Vector3(i * W, H * 0.55f, -0.52f * s), new Vector2(1.1f * s, 1.1f * s), Quaternion.identity, Pal.GlowWarm);
+                Env.Point(g.transform, new Vector3(i * W, H * 0.55f, -0.7f * s), new Color(1f, 0.68f, 0.38f), 15f * s, 3.6f);
+            }
+            Prim.Box(g.transform, new Vector3(0f, H + 0.5f * s, 0f), new Vector3(W * 2f + 1.6f * s, 1.0f * s, 1.2f * s), Pal.StoneGiantDark, "GateLintel");
+            Prim.Glow(g.transform, new Vector3(0f, H + 0.5f * s, -0.62f * s), new Vector2(W * 1.5f, 0.4f * s), Quaternion.identity, Pal.RuneField);
+            Prim.Glow(g.transform, new Vector3(0f, 0.025f * s, 0f), new Vector2(2.4f * s, 0.9f * s), Quaternion.Euler(90f, 0f, 0f), Pal.RuneField);
+
+            GameObject trig = new GameObject("PalmGateTrigger");
+            trig.transform.SetParent(g.transform, false);
+            trig.transform.localPosition = new Vector3(0f, 0.9f * s, 0f);
+            BoxCollider bc = trig.AddComponent<BoxCollider>();
+            bc.isTrigger = true;
+            bc.size = new Vector3(4.2f * s, 3.6f * s, 1.6f * s);
+            PalmGateTrigger pgt = trig.AddComponent<PalmGateTrigger>();
+            pgt.Inside = rig.P[1] + Vector3.up * 0.35f;
+            Vector3 toNext = rig.P[2] - rig.P[1];
+            pgt.Yaw = Mathf.Atan2(toNext.x, toNext.z) * Mathf.Rad2Deg;
+
+            rig.SpawnYaw = Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg;
+            return palm - flat * (0.8f * s) + Vector3.up * 0.4f;
+        }
+
+        // ---------------- 工具 ----------------
+
+        /// <summary>落脚石坐标系：dir = 沿路前进方向，lat = 关卡右手方向。</summary>
+        static void Frame(ColossusRig rig, int idx, out Vector3 dir, out Vector3 lat)
+        {
+            int i1 = Mathf.Min(idx + 1, rig.P.Length - 1);
+            int i0 = Mathf.Min(idx, rig.P.Length - 2);
+            Vector3 d = rig.P[i1] - rig.P[i0];
+            d.y = 0f;
+            if (d.sqrMagnitude < 0.0001f) d = Vector3.forward;
+            dir = d.normalized;
+            lat = new Vector3(dir.z, 0f, -dir.x);
+        }
+
+        /// <summary>在节点 idx 的出口边缘生成一道符文闸门。</summary>
+        static RuneGate GateAt(Transform t, ColossusRig rig, int idx, float s, out Vector3 dir, out Vector3 lat)
+        {
+            Vector3 d = rig.P[idx + 1] - rig.P[idx];
+            d.y = 0f;
+            dir = d.normalized;
+            lat = new Vector3(dir.z, 0f, -dir.x);
+            float maxc = Mathf.Max(Mathf.Abs(dir.x), Mathf.Abs(dir.z));
+            float pad = (rig.Half != null ? rig.Half[idx] : 1.3f * s) / maxc;
+            Vector3 pos = rig.P[idx] + dir * pad;
+            return RuneGate.Create(t, pos, dir, s);
+        }
+
+        static void PlaceTablet(Transform t, ColossusRig rig, int nodeIdx, char c, float latOff, float dirOff, float s)
+        {
+            Vector3 d = rig.P[nodeIdx + 1] - rig.P[nodeIdx];
+            d.y = 0f;
+            Vector3 dir = d.normalized;
+            Vector3 lat = new Vector3(dir.z, 0f, -dir.x);
+            Vector3 pos = rig.P[nodeIdx] + dir * (dirOff * s) + lat * (latOff * s) + Vector3.up * 0.03f;
+            LetterTablet tab = LetterTablet.Spawn(t, pos, 0f, c);
+            tab.name = "Tablet_" + c;
+        }
+
+        static void RiddleAt(Transform t, ColossusRig rig, int nodeIdx, string text, float s)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            Vector3 d = rig.P[nodeIdx + 1] - rig.P[nodeIdx];
+            d.y = 0f;
+            Vector3 dir = d.normalized;
+            Vector3 lat = new Vector3(dir.z, 0f, -dir.x);
+            Vector3 pos = rig.P[nodeIdx] + dir * (-0.4f * s) + lat * (0.82f * s);
+            float yaw = Mathf.Atan2(-dir.x, -dir.z) * Mathf.Rad2Deg;
+            RiddleStone r = RiddleStone.Create(t, pos, yaw, text);
+            r.name = "Riddle_" + nodeIdx;
+        }
+
+        static void RestockAt(Transform t, ColossusRig rig, int nodeIdx, float latOff, float dirOff, float s)
+        {
+            Vector3 d = rig.P[nodeIdx + 1] - rig.P[nodeIdx];
+            d.y = 0f;
+            Vector3 dir = d.normalized;
+            Vector3 lat = new Vector3(dir.z, 0f, -dir.x);
+            Vector3 pos = rig.P[nodeIdx] + dir * (dirOff * s) + lat * (latOff * s) + Vector3.up * 0.02f;
+            Trials.Restock(t, pos, 210f, 1f);
+        }
+
+        static string Objective(int act, string word, int stage)
+        {
+            int have = Mathf.Min(GameState.MatchCount(word), word.Length);
+            string head = act == 1 ? "第一幕 · 地面巨人" : "第二幕 · 天空巨人";
+            if (have >= word.Length) return head + "   石板已集齐 · 带到额顶祭坛";
+            return head + "   石板 " + have + " / " + word.Length;
+        }
+
+        static void MechanicToast(int act, int st)
+        {
+            if (st != 0) return;   // 其余各节由碑文给出提示
+            string s = act == 1
+                ? "你已在巨人体内。每节出口都有一道符文闸门 —— 读碑文，想办法把它打开。"
+                : "云上的巨人体内。这里的门认光、认星序、认节拍。读碑文，想办法开门。";
+            if (HUD.I != null) HUD.I.StartCoroutine(ToastLater(s, 3.4f));
+        }
+
+        static IEnumerator ToastLater(string s, float delay)
+        {
+            float t = 0f;
+            while (t < delay)
+            {
+                t += Time.deltaTime;
+                yield return null;
+            }
+            if (HUD.I != null) HUD.I.Toast(s, 7f);
+        }
+
+        static string Num(int n)
+        {
+            switch (n)
+            {
+                case 1: return "一";
+                case 2: return "二";
+                case 3: return "三";
+                case 4: return "四";
+                case 5: return "五";
+                case 6: return "六";
+                default: return n.ToString();
+            }
+        }
+
+        /// <summary>节碑站位：放在该节点落脚石旁边 2.7m（纯装饰）。</summary>
+        static Vector3 BeaconSpot(ColossusRig rig, int idx, int k, float s)
+        {
+            Vector3 dir, lat;
+            Frame(rig, idx, out dir, out lat);
+            float side = (k % 2 == 0) ? 1f : -1f;
+            return rig.P[idx] + lat * side * (2.5f * s) + Vector3.up * (0.12f * s);
+        }
+
+        static void Zone(Transform t, ColossusRig rig, int i0, int i1, float mult, string label)
+        {
+            Vector3 min = rig.P[i0], max = rig.P[i0];
+            for (int i = i0; i <= i1; i++)
+            {
+                min = Vector3.Min(min, rig.P[i]);
+                max = Vector3.Max(max, rig.P[i]);
+            }
+            Vector3 c = (min + max) * 0.5f;
+            Vector3 size = max - min + new Vector3(5f, 5f, 5f);
+            PerceptionZone.Create(t, c, size, mult, label, "");
+        }
+    }
+
+    /// <summary>第一幕与第二幕通用：掉到胸腔地板（或更低）时按"坠落"处理，回到最近落脚石的检查点。</summary>
+    public class AbyssGuard : MonoBehaviour
+    {
+        public float LimitY = 57.45f;
+
+        void Update()
+        {
+            GameDirector d = GameDirector.I;
+            if (d == null || d.PlayerTransform == null || d.Cinematic || d.Paused || d.InMenu) return;
+            if (!GameState.InsideBody) return;
+            if (d.PlayerTransform.position.y < LimitY) d.OnFallFail();
+        }
+    }
+
+    /// <summary>掌心石门：走近按 E 或直接穿过门洞，都会被送进巨人体内。</summary>
+    public class PalmGateTrigger : MonoBehaviour
+    {
+        public Vector3 Inside;
+        public float Yaw;
+
+        bool _done;
+
+        void Update()
+        {
+            if (_done) return;
+            GameDirector d = GameDirector.I;
+            if (d == null || d.PlayerTransform == null || d.Cinematic || d.InMenu) return;
+
+            Vector3 a = d.PlayerTransform.position;
+            Vector3 b = transform.position;
+            float dist = Vector3.Distance(new Vector3(a.x, 0f, a.z), new Vector3(b.x, 0f, b.z));
+            bool near = dist < 2.6f;
+            if (near && d.AcceptsGameplayInput)
+            {
+                if (HUD.I != null) HUD.I.Prompt("E   穿过石门 · 进入巨人体内");
+                if (Input.GetKeyDown(KeyCode.E)) Enter();
+            }
+        }
+
+        void OnTriggerEnter(Collider other)
+        {
+            if (_done) return;
+            if (other.GetComponentInParent<PlayerController>() == null) return;
+            Enter();
+        }
+
+        void Enter()
+        {
+            if (_done) return;
+            _done = true;
+            StartCoroutine(Go());
+        }
+
+        IEnumerator Go()
+        {
+            if (HUD.I != null)
+            {
+                HUD.I.Prompt(null);
+                HUD.I.Fade(1f, 0.35f);
+            }
+            yield return new WaitForSeconds(0.5f);
+
+            GameDirector d = GameDirector.I;
+            if (d != null && d.Player != null)
+            {
+                d.Player.Teleport(Inside, Yaw, true);
+                if (d.Cam != null) d.Cam.SnapToPlayer();
+            }
+            yield return null;
+
+            // 真正进入巨人体内之后，警戒（感知）才开始工作、左下角才出现警戒条；
+            // 同时把重生点立刻移到体内的落脚石上（否则摔倒后会被送回掌心门外、进不来）
+            if (d != null)
+            {
+                d.EnterBody();
+                d.SetCheckpoint(Inside, Yaw, GameState.Stage);
+            }
+            if (HUD.I != null)
+            {
+                HUD.I.Toast("你已在巨人体内 · 别惊动它", 5f);
+                HUD.I.Fade(0f, 0.7f);
+            }
+        }
+    }
+}

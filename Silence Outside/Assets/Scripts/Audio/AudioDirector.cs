@@ -1,0 +1,422 @@
+using UnityEngine;
+
+namespace Silence
+{
+    /// <summary>全程序化音频：环境风、石腔低鸣、脚步、拾取、警报、坠落、心跳。</summary>
+    public class AudioDirector : MonoBehaviour
+    {
+        public static AudioDirector I;
+
+        AudioSource _ambA;
+        AudioSource _ambB;
+        AudioSource _drone;
+        AudioSource _sfx;
+
+        AudioClip _stepStone;
+        AudioClip _stepMetal;
+        AudioClip _pickup;
+        AudioClip _alarm;
+        AudioClip _death;
+        AudioClip _click;
+        AudioClip _heart;
+        AudioClip _climb;
+        AudioClip _rumble;
+        AudioClip _chimeHigh;
+        AudioClip _land;
+        AudioClip _chisel;
+
+        float _ambTargetA = 0.0f;
+        float _ambTargetB = 0.0f;
+        float _droneTarget = 0.0f;
+
+        public float Master = 1f;
+
+        void Awake()
+        {
+            I = this;
+            _ambA = MakeSource("AmbA", true);
+            _ambB = MakeSource("AmbB", true);
+            _drone = MakeSource("Drone", true);
+            _sfx = MakeSource("Sfx", false);
+            _sfx.spatialBlend = 0f;
+
+            _ambA.clip = BuildWind(1f, 6f);
+            _ambB.clip = BuildCaveAir(1.4f, 9f);
+            _drone.clip = BuildDrone(46f, 8f);
+
+            _stepStone = BuildStep(0.16f, 220f, 0.55f, 1300f);
+            _stepMetal = BuildStep(0.22f, 140f, 0.7f, 900f);
+            _pickup = BuildBell(new float[] { 523.25f, 783.99f, 1046.5f }, 2.4f);
+            _alarm = BuildSweep(0.9f, 180f, 1400f, true);
+            _death = BuildDeath();
+            _click = BuildClick();
+            _heart = BuildHeart();
+            _climb = BuildScrape();
+            _rumble = BuildRumble(3.2f);
+            _chimeHigh = BuildBell(new float[] { 1318.5f, 1975.5f, 2637f }, 3.2f);
+            _land = BuildStep(0.3f, 90f, 0.9f, 500f);
+            _chisel = BuildStep(0.1f, 620f, 0.35f, 3200f);
+
+            _ambA.volume = 0f;
+            _ambB.volume = 0f;
+            _drone.volume = 0f;
+            _ambA.Play();
+            _ambB.Play();
+            _drone.Play();
+        }
+
+        AudioSource MakeSource(string n, bool loop)
+        {
+            GameObject go = new GameObject(n);
+            go.transform.SetParent(transform, false);
+            AudioSource s = go.AddComponent<AudioSource>();
+            s.loop = loop;
+            s.playOnAwake = false;
+            s.spatialBlend = 0f;
+            s.volume = 1f;
+            return s;
+        }
+
+        void Update()
+        {
+            float k = 1f - Mathf.Exp(-1.6f * Time.unscaledDeltaTime);
+            _ambA.volume = Mathf.Lerp(_ambA.volume, _ambTargetA * Master, k);
+            _ambB.volume = Mathf.Lerp(_ambB.volume, _ambTargetB * Master, k);
+            _drone.volume = Mathf.Lerp(_drone.volume, _droneTarget * Master, k);
+        }
+
+        public void Ambience(float wind, float air, float drone)
+        {
+            _ambTargetA = Mathf.Clamp01(wind);
+            _ambTargetB = Mathf.Clamp01(air);
+            _droneTarget = Mathf.Clamp01(drone);
+        }
+
+        public void FadeAll(float seconds)
+        {
+            _ambTargetA = 0f; _ambTargetB = 0f; _droneTarget = 0f;
+        }
+
+        public void Step(bool metal, float vol)
+        {
+            if (_sfx == null) return;
+            _sfx.pitch = Random.Range(0.86f, 1.14f);
+            _sfx.PlayOneShot(metal ? _stepMetal : _stepStone, Mathf.Clamp01(vol) * Master);
+        }
+
+        public void Land(float vol)
+        {
+            if (_sfx == null) return;
+            _sfx.pitch = Random.Range(0.92f, 1.05f);
+            _sfx.PlayOneShot(_land, Mathf.Clamp01(vol) * Master);
+        }
+
+        public void Climb()
+        {
+            if (_sfx == null) return;
+            _sfx.pitch = Random.Range(0.85f, 1.2f);
+            _sfx.PlayOneShot(_climb, 0.5f * Master);
+        }
+
+        public void Pickup()
+        {
+            if (_sfx == null) return;
+            _sfx.pitch = 1f;
+            _sfx.PlayOneShot(_pickup, 0.75f * Master);
+        }
+
+        public void Chime()
+        {
+            if (_sfx == null) return;
+            _sfx.pitch = 1f;
+            _sfx.PlayOneShot(_chimeHigh, 0.55f * Master);
+        }
+
+        public void Alarm()
+        {
+            if (_sfx == null) return;
+            _sfx.pitch = 1f;
+            _sfx.PlayOneShot(_alarm, 0.8f * Master);
+        }
+
+        public void Death()
+        {
+            if (_sfx == null) return;
+            _sfx.pitch = 1f;
+            _sfx.PlayOneShot(_death, 0.95f * Master);
+        }
+
+        public void Click()
+        {
+            if (_sfx == null) return;
+            _sfx.pitch = 1f;
+            _sfx.PlayOneShot(_click, 0.5f * Master);
+        }
+
+        public void Heart()
+        {
+            if (_sfx == null) return;
+            _sfx.pitch = 1f;
+            _sfx.PlayOneShot(_heart, 0.55f * Master);
+        }
+
+        public void Rumble(float vol)
+        {
+            if (_sfx == null) return;
+            _sfx.pitch = 1f;
+            _sfx.PlayOneShot(_rumble, Mathf.Clamp01(vol) * Master);
+        }
+
+        public void Chisel()
+        {
+            if (_sfx == null) return;
+            _sfx.pitch = Random.Range(0.9f, 1.15f);
+            _sfx.PlayOneShot(_chisel, 0.45f * Master);
+        }
+
+        // ---------- 合成 ----------
+
+        static float Noise()
+        {
+            return Random.Range(-1f, 1f);
+        }
+
+        AudioClip BuildWind(float amp, float seconds)
+        {
+            int sr = 44100;
+            int n = Mathf.RoundToInt(sr * seconds);
+            float[] d = new float[n];
+            float lp = 0f, lp2 = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)sr;
+                float w = Noise();
+                lp += (w - lp) * 0.012f;
+                lp2 += (lp - lp2) * 0.06f;
+                float mod = 0.55f + 0.45f * Mathf.Sin(t * 0.62f + 1.3f) * Mathf.Sin(t * 0.21f);
+                d[i] = lp2 * 5.5f * mod * amp;
+            }
+            // 首尾淡入淡出避免循环爆音
+            int fade = sr / 4;
+            for (int i = 0; i < fade; i++)
+            {
+                float k = i / (float)fade;
+                d[i] *= k;
+                d[n - 1 - i] *= k;
+            }
+            AudioClip c = AudioClip.Create("wind", n, 1, sr, false);
+            c.SetData(d, 0);
+            return c;
+        }
+
+        AudioClip BuildCaveAir(float amp, float seconds)
+        {
+            int sr = 44100;
+            int n = Mathf.RoundToInt(sr * seconds);
+            float[] d = new float[n];
+            float lp = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)sr;
+                float w = Noise();
+                lp += (w - lp) * 0.0035f;
+                float mod = 0.6f + 0.4f * Mathf.Sin(t * 0.31f + 0.4f);
+                d[i] = lp * 16f * mod * amp;
+            }
+            int fade = sr / 3;
+            for (int i = 0; i < fade; i++)
+            {
+                float k = i / (float)fade;
+                d[i] *= k;
+                d[n - 1 - i] *= k;
+            }
+            AudioClip c = AudioClip.Create("caveair", n, 1, sr, false);
+            c.SetData(d, 0);
+            return c;
+        }
+
+        AudioClip BuildDrone(float freq, float seconds)
+        {
+            int sr = 44100;
+            int n = Mathf.RoundToInt(sr * seconds);
+            float[] d = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)sr;
+                float a = Mathf.Sin(2f * Mathf.PI * freq * t);
+                float b = Mathf.Sin(2f * Mathf.PI * freq * 2.005f * t) * 0.4f;
+                float c3 = Mathf.Sin(2f * Mathf.PI * freq * 3.01f * t) * 0.18f;
+                float trem = 0.7f + 0.3f * Mathf.Sin(t * 0.9f);
+                d[i] = (a + b + c3) * 0.22f * trem;
+            }
+            int fade = sr / 2;
+            for (int i = 0; i < fade; i++)
+            {
+                float k = i / (float)fade;
+                d[i] *= k;
+                d[n - 1 - i] *= k;
+            }
+            AudioClip c = AudioClip.Create("drone", n, 1, sr, false);
+            c.SetData(d, 0);
+            return c;
+        }
+
+        AudioClip BuildStep(float seconds, float thumpFreq, float noiseAmt, float cut)
+        {
+            int sr = 44100;
+            int n = Mathf.RoundToInt(sr * seconds);
+            float[] d = new float[n];
+            float lp = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)sr;
+                float env = Mathf.Exp(-t * 26f);
+                float w = Noise();
+                lp += (w - lp) * Mathf.Clamp01(cut / sr * 6.283f);
+                float thump = Mathf.Sin(2f * Mathf.PI * thumpFreq * t * (1f - t * 1.5f)) * Mathf.Exp(-t * 34f);
+                d[i] = (lp * noiseAmt + thump * 0.8f) * env;
+            }
+            AudioClip c = AudioClip.Create("step", n, 1, sr, false);
+            c.SetData(d, 0);
+            return c;
+        }
+
+        AudioClip BuildBell(float[] freqs, float seconds)
+        {
+            int sr = 44100;
+            int n = Mathf.RoundToInt(sr * seconds);
+            float[] d = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)sr;
+                float env = Mathf.Exp(-t * 1.9f);
+                float s = 0f;
+                for (int k = 0; k < freqs.Length; k++)
+                {
+                    float f = freqs[k];
+                    s += Mathf.Sin(2f * Mathf.PI * f * t) * Mathf.Exp(-t * (1.4f + k * 0.9f)) * (0.5f - k * 0.11f);
+                }
+                d[i] = s * env * 0.42f;
+            }
+            AudioClip c = AudioClip.Create("bell", n, 1, sr, false);
+            c.SetData(d, 0);
+            return c;
+        }
+
+        AudioClip BuildSweep(float seconds, float f0, float f1, bool alarm)
+        {
+            int sr = 44100;
+            int n = Mathf.RoundToInt(sr * seconds);
+            float[] d = new float[n];
+            float phase = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)sr;
+                float k = t / seconds;
+                float f = Mathf.Lerp(f0, f1, k * k);
+                phase += 2f * Mathf.PI * f / sr;
+                float env = Mathf.Sin(Mathf.Clamp01(k) * Mathf.PI);
+                float s = Mathf.Sin(phase) * 0.5f + Mathf.Sin(phase * 2.01f) * 0.22f;
+                if (alarm) s += Mathf.Sin(phase * 1.5f) * 0.18f;
+                d[i] = s * env * 0.4f;
+            }
+            AudioClip c = AudioClip.Create("sweep", n, 1, sr, false);
+            c.SetData(d, 0);
+            return c;
+        }
+
+        AudioClip BuildDeath()
+        {
+            int sr = 44100;
+            float seconds = 2.6f;
+            int n = Mathf.RoundToInt(sr * seconds);
+            float[] d = new float[n];
+            float lp = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)sr;
+                float f = Mathf.Lerp(120f, 28f, Mathf.Clamp01(t / 1.6f));
+                float env = Mathf.Exp(-t * 1.4f);
+                float w = Noise();
+                lp += (w - lp) * 0.02f;
+                float s = Mathf.Sin(2f * Mathf.PI * f * t) * 0.7f + lp * 2.2f;
+                d[i] = s * env * 0.55f;
+            }
+            AudioClip c = AudioClip.Create("death", n, 1, sr, false);
+            c.SetData(d, 0);
+            return c;
+        }
+
+        AudioClip BuildClick()
+        {
+            int sr = 44100;
+            int n = sr / 12;
+            float[] d = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)sr;
+                d[i] = Mathf.Sin(2f * Mathf.PI * 2200f * t) * Mathf.Exp(-t * 180f) * 0.35f;
+            }
+            AudioClip c = AudioClip.Create("click", n, 1, sr, false);
+            c.SetData(d, 0);
+            return c;
+        }
+
+        AudioClip BuildHeart()
+        {
+            int sr = 44100;
+            float seconds = 1.1f;
+            int n = Mathf.RoundToInt(sr * seconds);
+            float[] d = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)sr;
+                float a = Mathf.Exp(-t * 16f) * Mathf.Sin(2f * Mathf.PI * 58f * t);
+                float b = t > 0.28f ? Mathf.Exp(-(t - 0.28f) * 18f) * Mathf.Sin(2f * Mathf.PI * 48f * (t - 0.28f)) * 0.7f : 0f;
+                d[i] = (a + b) * 0.6f;
+            }
+            AudioClip c = AudioClip.Create("heart", n, 1, sr, false);
+            c.SetData(d, 0);
+            return c;
+        }
+
+        AudioClip BuildScrape()
+        {
+            int sr = 44100;
+            int n = sr / 3;
+            float[] d = new float[n];
+            float lp = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)sr;
+                float env = Mathf.Sin(Mathf.Clamp01(t * 12f) * Mathf.PI * 0.5f) * Mathf.Exp(-t * 7f);
+                float w = Noise();
+                lp += (w - lp) * 0.25f;
+                d[i] = lp * env * 0.5f;
+            }
+            AudioClip c = AudioClip.Create("scrape", n, 1, sr, false);
+            c.SetData(d, 0);
+            return c;
+        }
+
+        AudioClip BuildRumble(float seconds)
+        {
+            int sr = 44100;
+            int n = Mathf.RoundToInt(sr * seconds);
+            float[] d = new float[n];
+            float lp = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)sr;
+                float env = Mathf.Sin(Mathf.Clamp01(t / seconds) * Mathf.PI);
+                float w = Noise();
+                lp += (w - lp) * 0.006f;
+                float s = lp * 22f + Mathf.Sin(2f * Mathf.PI * 31f * t) * 0.45f;
+                d[i] = s * env * 0.6f;
+            }
+            AudioClip c = AudioClip.Create("rumble", n, 1, sr, false);
+            c.SetData(d, 0);
+            return c;
+        }
+    }
+}
