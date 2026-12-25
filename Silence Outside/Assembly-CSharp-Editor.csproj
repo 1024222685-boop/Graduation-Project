@@ -61,6 +61,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Assets\Editor\SilenceSceneBuilder.cs" />
+    <Compile Include="Assets\Editor\RocketboxImportFix.cs" />
   </ItemGroup>
   <ItemGroup>
     <Reference Include="UnityEngine">

@@ -47,7 +47,7 @@ namespace Silence
                 "它闭着眼，但仍在看。",
                 "风从四面的大窗灌进来 —— 起风时，蹲下。",
                 "它只追会动的东西。",
-                "五颗星，从一数到五。" }
+                "五颗星，一一点名；十八拍之内，别让它们换了坐席。" }
         };
 
         // 每一关进入时弹出的碑文提示：全部写成谜语，只给意象与线索，不直接说该按哪个开关
@@ -67,7 +67,7 @@ namespace Silence
                 "碑文：它只看见站着的人；把自己折矮一半，稳稳地等一会儿。",
                 "碑文：风认得出站着的人；你伏低身子，它就当你是石阶。",
                 "碑文：它只追会动的东西。让影子先走，你留在原地，久一点。",
-                "碑文：五颗星，轻的先落，重的后落；最重的那颗要等四颗之后。" }
+                "碑文：五颗星，少者先醒，多者后明；第一颗醒后，只余十八拍 —— 拍尽，或点错了名，它们便彼此换了坐席，连先醒的那颗也装起陌生来。" }
         };
 
         // 每一关的“关卡落脚石”（这里有触发器与该关出口的机关闸门）
@@ -136,8 +136,13 @@ namespace Silence
             }
 
             // 石板：每一关恰好一块，放在本关机关之后的落脚石上（必须先解开本关机关才拿得到）
+            // 已经拿到手的石板不再生成，避免读档/重建后在同一位置重复拾取
             for (int k = 0; k < stageCount; k++)
-                PlaceTablet(t, rig, tabletNodes[k], letters[k], -0.8f, -0.5f, s);
+            {
+                string key = GameState.TabletKey(act, k);
+                if (GameState.HasTablet(key)) continue;
+                PlaceTablet(t, rig, tabletNodes[k], letters[k], -0.8f, -0.5f, s, key);
+            }
 
             // 额顶祭坛（只给谜语，不直接给单词）
             AltarPuzzle altar = AltarPuzzle.Build(t, rig.AltarSpot, 0f, word, act);
@@ -168,10 +173,12 @@ namespace Silence
             setup.Spawn = rig.Spawn;
             setup.SpawnYaw = rig.SpawnYaw;
 
-            // 掉到胸腔地板（摔倒地上）→ 显示失败并回到上一存档点
+            // 掉到胸腔地板（摔倒地上）→ 显示失败并回到上一存档点；
+            // 天空巨人（第二幕）改为直接穿过躯体坠出巨人体外再失败。
             AbyssGuard guard = new GameObject("AbyssGuard").AddComponent<AbyssGuard>();
             guard.transform.SetParent(t, false);
             guard.LimitY = 57.08f * s;
+            guard.Sky = sky;
 
             d.SetCheckpoint(rig.Spawn, rig.SpawnYaw, (StageId)((int)baseId));
             return setup;
@@ -307,11 +314,12 @@ namespace Silence
                 LampGate lg = LampGate.Attach(g, new bool[] { true, true, true }, new bool[] { true, false, true },
                     "三盏灯与门楣的印子一致 —— 闸门打开", s);
                 float yaw = Mathf.Atan2(-dir.x, -dir.z) * Mathf.Rad2Deg;
+                // 灯从右往左依次是第一盏、第二盏、第三盏
                 for (int k = 0; k < 3; k++)
                 {
                     int idx = k;
                     Lever lv = Lever.Create(t, rig.P[10] + dir * (-0.9f * s) + lat * ((k - 1) * 0.78f * s),
-                        yaw, s, "扳动第 " + Num(k + 1) + " 盏灯的开关");
+                        yaw, s, "扳动第 " + Num(3 - k) + " 盏灯的开关");
                     lv.OnUse = delegate { lg.Toggle(idx); };
                 }
                 RiddleAt(t, rig, 9, Riddles[0][2], s);
@@ -351,27 +359,27 @@ namespace Silence
             float yaw;
 
             // 第 1 关（P1 出口）：四灯全亮 —— 一共四盏灯（初始全灭）；
-            // 并排三个开关：左管第 1 盏、中间开关管中间两盏、右管第 4 盏；三个各扳一次 → 四盏全亮才算过关。
-            // 旁边多出来的“旧阀”留着当误导：一扳四盏灯全灭。
+            // 四个开关从左往右依次是 1 号、2 号、3 号，旁边的旧阀作为 4 号开关；
+            // 右开关管第一盏、中间开关管第二、三盏、左开关管第四盏（灯从右往左数）。
+            // 1~3 号各扳一次 → 四盏全亮才算过关；4 号是误导：一扳四盏灯全灭。
             {
                 RuneGate g = GateAt(t, rig, 1, s, out Vector3 dir, out Vector3 lat);
                 LampGate lg = LampGate.Attach(g, new bool[] { false, false, false, false }, new bool[] { true, true, true, true },
                     "四只眼都亮了 —— 闸门打开", s);
                 yaw = Mathf.Atan2(-dir.x, -dir.z) * Mathf.Rad2Deg;
-                Lever lv1 = Lever.Create(t, rig.P[1] + dir * (-0.9f * s) + lat * (-0.62f * s), yaw, s, "左边灯的开关");
-                lv1.OnUse = delegate { lg.Toggle(0); };
-                Lever lv2 = Lever.Create(t, rig.P[1] + dir * (-0.9f * s), yaw, s, "中间两盏灯的开关");
-                lv2.OnUse = delegate { lg.TogglePair(1, 2); };
-                Lever lv3 = Lever.Create(t, rig.P[1] + dir * (-0.9f * s) + lat * (0.62f * s), yaw, s, "右边灯的开关");
-                lv3.OnUse = delegate { lg.Toggle(3); };
-                bool valveDown = false;   // 旧阀：扳下时四盏灯全灭、开关失效；拨回去灯才重新听开关的话
-                Lever trap = Lever.Create(t, rig.P[1] + dir * (0.15f * s) + lat * (-1.0f * s), yaw, s, "旧阀");
+                Lever lv1 = Lever.Create(t, rig.P[1] + dir * (-0.9f * s) + lat * (-0.62f * s), yaw, s, "1号开关");
+                lv1.OnUse = delegate { SwitchToast(lv1, "1号开关"); lg.Toggle(0); };
+                Lever lv2 = Lever.Create(t, rig.P[1] + dir * (-0.9f * s), yaw, s, "2号开关");
+                lv2.OnUse = delegate { SwitchToast(lv2, "2号开关"); lg.TogglePair(1, 2); };
+                Lever lv3 = Lever.Create(t, rig.P[1] + dir * (-0.9f * s) + lat * (0.62f * s), yaw, s, "3号开关");
+                lv3.OnUse = delegate { SwitchToast(lv3, "3号开关"); lg.Toggle(3); };
+                bool valveDown = false;   // 4号开关（旧阀）：扳下时四盏灯全灭、开关失效；拨回去灯才重新听其他开关的话
+                Lever trap = Lever.Create(t, rig.P[1] + dir * (0.15f * s) + lat * (-1.0f * s), yaw, s, "4号开关");
                 trap.OnUse = delegate
                 {
                     valveDown = !valveDown;
+                    SwitchToast(trap, "4号开关");
                     lg.SetBlockAll(valveDown);
-                    if (HUD.I != null)
-                        HUD.I.Toast(valveDown ? "旧阀被扳下了 —— 四盏灯全灭，开关也没反应了。" : "旧阀拨回去了 —— 灯重新听三个开关的话。", 2.8f);
                 };
             }
 
@@ -390,7 +398,8 @@ namespace Silence
                 LampGate lg = LampGate.Attach(g, new bool[] { true, false, true }, new bool[] { false, true, false },
                     "只留中间那盏 —— 闸门打开", s);
                 yaw = Mathf.Atan2(-dir.x, -dir.z) * Mathf.Rad2Deg;
-                string[] names = new string[] { "左边灯的开关", "中间灯的开关", "右边灯的开关" };
+                // 灯从右往左依次是第一盏、第二盏、第三盏
+                string[] names = new string[] { "第三盏灯的开关", "第二盏灯的开关", "第一盏灯的开关" };
                 for (int k = 0; k < 3; k++)
                 {
                     int idx = k;
@@ -451,13 +460,21 @@ namespace Silence
                 st.Gate = g;
             }
 
-            // 第 8 关（P15 出口）：星序门·五 —— 五根星桩（2 / 5 / 1 / 3 / 4 个光点），按 1→2→3→4→5 触碰，错一次重来
+            // 第 8 关（P15 出口）：星序门·五 —— 五根星桩（2 / 5 / 1 / 3 / 4 个光点），按 1→2→3→4→5 触碰；
+            // 点亮第一颗星后右上角出现 18 秒“重置倒计时”，超时或碰错都会让五根星桩随机换位并从第一颗重来。
             {
                 RuneGate g = GateAt(t, rig, 15, s, out Vector3 dir, out Vector3 lat);
                 StarGate sg = StarGate.Attach(g, 5, s);
+                sg.TimeLimit = 18f;   // 点亮第一盏灯后右上角出现 18 秒重置倒计时
                 int[] ranks = new int[] { 2, 5, 1, 3, 4 };
+                StarPillar[] pillars = new StarPillar[5];
+                Vector3[] slots = new Vector3[5];
                 for (int k = 0; k < 5; k++)
-                    StarPillar.Create(t, rig.P[15] + dir * (-1.0f * s) + lat * ((k - 2) * 0.55f * s), sg, ranks[k], s);
+                {
+                    slots[k] = rig.P[15] + dir * (-1.0f * s) + lat * ((k - 2) * 0.55f * s);
+                    pillars[k] = StarPillar.Create(t, slots[k], sg, ranks[k], s);
+                }
+                sg.SetPillars(pillars, slots);
             }
 
             RestockAt(t, rig, 16, 0.0f, 0.85f, s);
@@ -537,7 +554,7 @@ namespace Silence
             return RuneGate.Create(t, pos, dir, s);
         }
 
-        static void PlaceTablet(Transform t, ColossusRig rig, int nodeIdx, char c, float latOff, float dirOff, float s)
+        static void PlaceTablet(Transform t, ColossusRig rig, int nodeIdx, char c, float latOff, float dirOff, float s, string tabletKey)
         {
             Vector3 d = rig.P[nodeIdx + 1] - rig.P[nodeIdx];
             d.y = 0f;
@@ -545,6 +562,7 @@ namespace Silence
             Vector3 lat = new Vector3(dir.z, 0f, -dir.x);
             Vector3 pos = rig.P[nodeIdx] + dir * (dirOff * s) + lat * (latOff * s) + Vector3.up * 0.03f;
             LetterTablet tab = LetterTablet.Spawn(t, pos, 0f, c);
+            tab.TabletKey = tabletKey;
             tab.name = "Tablet_" + c;
         }
 
@@ -613,6 +631,13 @@ namespace Silence
             }
         }
 
+        /// <summary>扳动 1~4 号开关时只报开关自己的名字与动作，不再附带灯的说明。</summary>
+        static void SwitchToast(Lever lv, string name)
+        {
+            if (HUD.I == null) return;
+            HUD.I.Toast(name + (lv != null && lv.IsDown ? "被扳下了" : "扳回去了"), 2.2f);
+        }
+
         /// <summary>节碑站位：放在该节点落脚石旁边 2.7m（纯装饰）。</summary>
         static Vector3 BeaconSpot(ColossusRig rig, int idx, int k, float s)
         {
@@ -636,17 +661,25 @@ namespace Silence
         }
     }
 
-    /// <summary>第一幕与第二幕通用：掉到胸腔地板（或更低）时按"坠落"处理，回到最近落脚石的检查点。</summary>
+    /// <summary>
+    /// 掉到胸腔地板（或更低）时按"坠落"处理，回到最近落脚石的检查点。
+    /// Sky=true（天空巨人）：不落在体内地板上，而是穿过躯体坠出巨人体外后再失败。
+    /// </summary>
     public class AbyssGuard : MonoBehaviour
     {
         public float LimitY = 57.45f;
+        public bool Sky;
 
         void Update()
         {
             GameDirector d = GameDirector.I;
             if (d == null || d.PlayerTransform == null || d.Cinematic || d.Paused || d.InMenu) return;
             if (!GameState.InsideBody) return;
-            if (d.PlayerTransform.position.y < LimitY) d.OnFallFail();
+            if (d.PlayerTransform.position.y < LimitY)
+            {
+                if (Sky) d.OnSkyFall();
+                else d.OnFallFail();
+            }
         }
     }
 

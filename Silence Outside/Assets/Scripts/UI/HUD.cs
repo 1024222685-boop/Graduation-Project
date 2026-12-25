@@ -41,6 +41,16 @@ namespace Silence
         bool _skipOn;
         Text _stage;
         Text _tools;
+        Text _countdown;
+        bool _countdownOn;
+        // 获得提示（屏幕上方，独立于字幕 / 提示条，避免互相覆盖）
+        Text _acquire;
+        float _acquireT;
+        float _acquireDelay;
+        float _acquireIn = 0.9f;
+        float _acquireHold = 2.6f;
+        float _acquireOut = 3.2f;
+        bool _acquireActive;
         Image[] _ticks;
         Image _tickBG;
         Image _stateDot;
@@ -158,6 +168,14 @@ namespace Silence
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -130f), new Vector2(1100f, 40f));
             FadeText(_toast, 0f);
 
+            // 获得物品提示（屏幕上方居中，独立文本，不占用字幕 / 提示条通道）
+            _acquire = UIRoot.Label(r, "", 28, new Color(0.88f, 0.93f, 0.98f, 1f), TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -78f), new Vector2(900f, 44f));
+            _acquire.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _acquire.verticalOverflow = VerticalWrapMode.Overflow;
+            FadeText(_acquire, 0f);
+            _acquire.gameObject.SetActive(false);
+
             // 拾取回响
             _stamp = UIRoot.Rect(r, "Stamp", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 140f), new Vector2(300f, 220f));
             _stampText = UIRoot.Label(_stamp, "", 150, new Color(0.75f, 0.95f, 1f, 0f), TextAnchor.MiddleCenter,
@@ -185,6 +203,11 @@ namespace Silence
             // 器具（右下，位于操作说明之上）
             _tools = UIRoot.Label(r, "", 19, new Color(0.66f, 0.86f, 1f, 0f), TextAnchor.LowerRight,
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-46f, 296f), new Vector2(520f, 26f));
+
+            // 重置倒计时（右上角，默认隐藏）
+            _countdown = UIRoot.Label(r, "", 26, new Color(0.95f, 0.90f, 0.78f, 1f), TextAnchor.UpperRight,
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-54f, -46f), new Vector2(420f, 40f));
+            _countdown.gameObject.SetActive(false);
 
             // 过场跳过提示（右下角）
             _skipHint = UIRoot.Label(r, "空格 / 回车   跳过过场", 20, new Color(0.86f, 0.90f, 0.94f, 0f), TextAnchor.LowerRight,
@@ -272,6 +295,25 @@ namespace Silence
             _tools.color = c;
         }
 
+        // ---------- 倒计时（右上角） ----------
+
+        public void ShowCountdown(bool on)
+        {
+            _countdownOn = on;
+            if (_countdown == null) return;
+            _countdown.gameObject.SetActive(on && _hudVisible);
+            if (!on) _countdown.text = "";
+        }
+
+        public void SetCountdown(float seconds)
+        {
+            if (_countdown == null || !_countdownOn) return;
+            int s = Mathf.Max(0, Mathf.CeilToInt(seconds));
+            _countdown.text = "重 置 倒 计 时    " + s + " s";
+            _countdown.color = s <= 5 ? new Color(1f, 0.42f, 0.34f, 1f) : new Color(0.95f, 0.90f, 0.78f, 1f);
+            if (_hudVisible && !_countdown.gameObject.activeSelf) _countdown.gameObject.SetActive(true);
+        }
+
         void FadeText(Text t, float a)
         {
             if (t == null) return;
@@ -334,6 +376,46 @@ namespace Silence
             {
                 _promptTimer -= dt;
                 if (_promptTimer <= 0f) FadeText(_prompt, 0f);
+            }
+            // 获得提示：先在屏幕上方浮现，停留片刻，再缓慢淡出
+            if (_acquireActive && _acquire != null)
+            {
+                if (_acquireDelay > 0f)
+                {
+                    _acquireDelay -= dt;
+                }
+                else
+                {
+                    _acquireT += dt;
+                    float a;
+                    if (_acquireT < _acquireIn)
+                    {
+                        float k = Mathf.Clamp01(_acquireT / Mathf.Max(0.01f, _acquireIn));
+                        a = Mathf.SmoothStep(0f, 1f, k);
+                        _acquire.rectTransform.anchoredPosition = new Vector2(0f, Mathf.Lerp(-86f, -78f, k));
+                    }
+                    else if (_acquireT < _acquireIn + _acquireHold)
+                    {
+                        a = 1f;
+                        _acquire.rectTransform.anchoredPosition = new Vector2(0f, -78f);
+                    }
+                    else if (_acquireT < _acquireIn + _acquireHold + _acquireOut)
+                    {
+                        float k = (_acquireT - _acquireIn - _acquireHold) / Mathf.Max(0.01f, _acquireOut);
+                        // 缓慢淡出，并轻微上移
+                        a = 1f - Mathf.SmoothStep(0f, 1f, k);
+                        _acquire.rectTransform.anchoredPosition = new Vector2(0f, Mathf.Lerp(-78f, -66f, k));
+                    }
+                    else
+                    {
+                        a = 0f;
+                        _acquireActive = false;
+                        _acquire.gameObject.SetActive(false);
+                    }
+                    Color ac = _acquire.color;
+                    ac.a = a;
+                    _acquire.color = ac;
+                }
             }
             if (_controlsTimer > 0f)
             {
@@ -453,6 +535,24 @@ namespace Silence
             _toast.text = s;
             FadeText(_toast, 1f);
             _toastTimer = seconds;
+        }
+
+        /// <summary>
+        /// 屏幕上方居中的“已获得……”提示。使用独立文本，不会覆盖字幕/提示条；
+        /// 默认延迟 delay 秒后浮现，停留停留后缓慢淡出。
+        /// </summary>
+        public void ShowAcquire(string s, float delay = 0.9f, float hold = 2.6f, float fadeOut = 3.2f)
+        {
+            if (_acquire == null) return;
+            _acquire.text = s;
+            _acquireT = 0f;
+            _acquireDelay = Mathf.Max(0f, delay);
+            _acquireHold = Mathf.Max(0f, hold);
+            _acquireOut = Mathf.Max(0.1f, fadeOut);
+            _acquireActive = true;
+            _acquire.gameObject.SetActive(true);
+            _acquire.rectTransform.anchoredPosition = new Vector2(0f, -86f);
+            FadeText(_acquire, 0f);
         }
 
         // ---------- 字幕 ----------
@@ -693,6 +793,12 @@ namespace Silence
             if (_controls != null) FadeText(_controls, 0f);
             if (_skipHint != null) FadeText(_skipHint, 0f);
             if (_stampText != null) FadeText(_stampText, 0f);
+            _acquireActive = false;
+            _acquireDelay = 0f;
+            _acquireT = 0f;
+            if (_acquire != null) { _acquire.text = ""; FadeText(_acquire, 0f); _acquire.gameObject.SetActive(false); }
+            _countdownOn = false;
+            if (_countdown != null) { _countdown.text = ""; _countdown.gameObject.SetActive(false); }
             if (_titleGroup != null) SetTitleAlpha(0f);
             _meterEnabled = false;
             if (_meter != null) _meter.gameObject.SetActive(false);
@@ -711,11 +817,13 @@ namespace Silence
             if (_objectiveSub != null) _objectiveSub.gameObject.SetActive(!hide);
             if (_stage != null) _stage.gameObject.SetActive(!hide);
             if (_tools != null) _tools.gameObject.SetActive(!hide);
+            if (_countdown != null) _countdown.gameObject.SetActive(!hide && _countdownOn);
             if (_stateText != null) _stateText.gameObject.SetActive(!hide);
             if (_meter != null) _meter.gameObject.SetActive(!hide && _meterEnabled);
             if (_vitals != null) _vitals.gameObject.SetActive(!hide);
             if (_prompt != null) _prompt.gameObject.SetActive(!hide);
             if (_toast != null) _toast.gameObject.SetActive(!hide);
+            if (_acquire != null) _acquire.gameObject.SetActive(!hide && _acquireActive);
         }
     }
 }

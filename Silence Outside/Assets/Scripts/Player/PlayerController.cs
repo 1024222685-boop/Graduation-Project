@@ -45,6 +45,8 @@ namespace Silence
         float _landGrace;
         float _airPeak;
         bool _wasGrounded = true;
+        bool _scriptedFall;
+        Vector3 _scriptedVel;
 
         public Transform FigureRoot { get { return _figure != null ? _figure.Root : transform; } }
         public PlayerFigure Figure { get { return _figure; } }
@@ -86,6 +88,8 @@ namespace Silence
         public void Teleport(Vector3 pos, float yaw, bool resetCamera)
         {
             _cc.enabled = false;
+            _scriptedFall = false;
+            _scriptedVel = Vector3.zero;
             transform.position = pos;
             transform.rotation = Quaternion.Euler(0f, yaw, 0f);
             _cc.enabled = true;
@@ -101,10 +105,35 @@ namespace Silence
             if (resetCamera && _cam != null) _cam.SetYaw(yaw);
         }
 
+        /// <summary>关闭碰撞、进入纯重力自由落体（天空巨人坠落出体外时使用）。</summary>
+        public void BeginFreeFall(Vector3 initialVelocity)
+        {
+            _cc.enabled = false;
+            _scriptedFall = true;
+            _scriptedVel = initialVelocity;
+            _yVel = 0f;
+            _vel = Vector3.zero;
+            _push = Vector3.zero;
+            IsClimbing = false;
+            IsGrounded = false;
+        }
+
         void Update()
         {
             float dt = Time.deltaTime;
             JumpedThisFrame = false;
+
+            if (_scriptedFall)
+            {
+                _scriptedVel.y += Gravity * dt;
+                transform.position += _scriptedVel * dt;
+                HoldingBreath = false;
+                HorizontalSpeed = 0f;
+                IsGrounded = false;
+                Mode = MoveMode.Air;
+                UpdateFigure(Vector2.zero, 0f, false);
+                return;
+            }
 
             if (transform.position.y < KillY)
             {
@@ -246,7 +275,8 @@ namespace Silence
                 {
                     _wasGrounded = true;
                     _airPeak = transform.position.y;
-                    if (GameDirector.I != null) GameDirector.I.OnHeavyFall();
+                    // 天空巨人里所有坠落都由 AbyssGuard 交给"坠出体外"流程处理，不在这里按重落地结算
+                    if (GameDirector.I != null && !GameDirector.I.SkyGiant) GameDirector.I.OnHeavyFall();
                     return;
                 }
                 _wasGrounded = true;
@@ -311,7 +341,8 @@ namespace Silence
         {
             if (_figure == null) return;
             float rate = climbing ? 0.7f : planar / 3.2f;
-            _figure.Animate(transform.position, rate, _crouchHeld, IsGrounded || climbing, Time.deltaTime);
+            float verticalSpeed = _scriptedFall ? _scriptedVel.y : _yVel;
+            _figure.Animate(transform.position, rate, _crouchHeld, IsGrounded || climbing, Time.deltaTime, verticalSpeed);
         }
 
         public void RespawnAtCheckpoint()

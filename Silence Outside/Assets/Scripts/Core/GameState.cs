@@ -24,6 +24,10 @@ namespace Silence
         public static bool InsideBody;
 
         public static readonly List<char> Letters = new List<char>();
+        /// <summary>已经拾取过的石板编号（如 "1:0" = 第一幕第 1 块），避免同一块石板被重复生成/重复计数。</summary>
+        public static readonly HashSet<string> CollectedTablets = new HashSet<string>();
+        const string Act1Letters = "TWHAC";
+        const string Act2Letters = "EUXGSIOU";
         public static bool WordSolved1;
         public static bool WordSolved2;
 
@@ -53,6 +57,7 @@ namespace Silence
             Checkpoint = StageId.Prologue;
             InsideBody = false;
             Letters.Clear();
+            CollectedTablets.Clear();
             WordSolved1 = false;
             WordSolved2 = false;
             PerceptionDeaths = 0;
@@ -99,6 +104,69 @@ namespace Silence
         public static void ClearLetters()
         {
             Letters.Clear();
+            CollectedTablets.Clear();
+        }
+
+        // ---------- 石板（按关卡编号唯一） ----------
+
+        public static string TabletKey(int act, int stage) { return act + ":" + stage; }
+
+        public static bool HasTablet(string key)
+        {
+            return !string.IsNullOrEmpty(key) && CollectedTablets.Contains(key);
+        }
+
+        public static bool MarkTablet(string key)
+        {
+            return !string.IsNullOrEmpty(key) && CollectedTablets.Add(key);
+        }
+
+        public static string TabletsToSave()
+        {
+            if (CollectedTablets.Count == 0) return "";
+            List<string> list = new List<string>(CollectedTablets);
+            list.Sort();
+            return string.Join(",", list.ToArray());
+        }
+
+        public static void LoadTablets(string data)
+        {
+            CollectedTablets.Clear();
+            if (string.IsNullOrEmpty(data)) return;
+            string[] parts = data.Split(',');
+            for (int i = 0; i < parts.Length; i++)
+                if (!string.IsNullOrEmpty(parts[i])) CollectedTablets.Add(parts[i]);
+        }
+
+        /// <summary>兼容旧存档（只有字母串）：把字母按顺序分配到对应关卡的石板上，并丢掉多余的重复字母。</summary>
+        public static void RebuildTabletsFromLetters(string letters)
+        {
+            CollectedTablets.Clear();
+            if (string.IsNullOrEmpty(letters)) return;
+            string stageLetters = Act == 2 ? Act2Letters : Act1Letters;
+            int act = Act;
+            for (int i = 0; i < letters.Length; i++)
+            {
+                char c = letters[i];
+                for (int k = 0; k < stageLetters.Length; k++)
+                {
+                    if (stageLetters[k] == c && !CollectedTablets.Contains(TabletKey(act, k)))
+                    {
+                        CollectedTablets.Add(TabletKey(act, k));
+                        break;
+                    }
+                }
+            }
+        }
+
+        /// <summary>由已拾取石板反推当前幕的字母列表（去掉重复字母，保持关卡顺序）。</summary>
+        public static void RebuildLettersFromTablets()
+        {
+            Letters.Clear();
+            string stageLetters = Act == 2 ? Act2Letters : Act1Letters;
+            int act = Act;
+            for (int k = 0; k < stageLetters.Length; k++)
+                if (CollectedTablets.Contains(TabletKey(act, k))) Letters.Add(stageLetters[k]);
         }
 
         public static int LetterCountFor(string word, List<char> pool)

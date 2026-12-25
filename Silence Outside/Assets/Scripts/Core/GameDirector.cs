@@ -33,6 +33,7 @@ namespace Silence
         float _zoneHintCd;
 
         public int CurrentAct { get { return _curAct; } }
+        public bool SkyGiant { get { return _curAct == 2; } }
 
         public bool AcceptsGameplayInput
         {
@@ -295,9 +296,10 @@ namespace Silence
             GameState.WordSolved2 = d.word2;
             GameState.PerceptionDeaths = d.deaths;
             GameState.PlaySeconds = d.playSeconds;
-            GameState.Letters.Clear();
-            if (!string.IsNullOrEmpty(d.letters))
-                for (int i = 0; i < d.letters.Length; i++) GameState.Letters.Add(d.letters[i]);
+            // 恢复已收集石板：新存档按石板编号恢复；旧存档只有字母串，则反推并清理重复字母
+            if (!string.IsNullOrEmpty(d.tablets)) GameState.LoadTablets(d.tablets);
+            else GameState.RebuildTabletsFromLetters(d.letters);
+            GameState.RebuildLettersFromTablets();
 
             Vector3 pos = new Vector3(d.px, d.py, d.pz);
             float yaw = d.yaw;
@@ -331,6 +333,8 @@ namespace Silence
             Player.Teleport(pos, yaw, true);
             Cam.SnapToPlayer();
             SetCheckpoint(pos, yaw, d.checkpoint > 0 ? (StageId)d.checkpoint : (StageId)d.stage);
+            // 读取遗迹内的存档时，银色右手已经是既成事实
+            if (Player.Figure != null) Player.Figure.SetSilverHand(true);
 
             if (Perception.I != null)
             {
@@ -429,6 +433,7 @@ namespace Silence
             }
             d.px = pos.x; d.py = pos.y; d.pz = pos.z; d.yaw = yaw;
             d.letters = new string(GameState.Letters.ToArray());
+            d.tablets = GameState.TabletsToSave();
             d.word1 = GameState.WordSolved1;
             d.word2 = GameState.WordSolved2;
             d.insideBody = GameState.InsideBody;
@@ -506,7 +511,9 @@ namespace Silence
             _curAct = 0;
             GameState.Stage = StageId.Prologue;
             GameState.InsideBody = false;
-            GameState.Letters.Clear();
+            GameState.ClearLetters();
+            // 新游戏开场：双手都是肉色，直到卡琳把银手交给他
+            if (Player != null && Player.Figure != null) Player.Figure.SetSilverHand(false);
             PrologueSetup ps = PrologueBuilder.Build(this);
             World = ps.transform;
             Player.KillY = -400f;
@@ -525,7 +532,7 @@ namespace Silence
             // ---- 交给玩家：这一段之后必须能走动、能进屋 ----
             HUD.I.Fade(0f, 1.2f);
             HUD.I.HideAll(false);
-            HUD.I.SetObjective("清晨 · 埃德加宅", "沿石径走到门廊，推门进屋");
+            HUD.I.SetObjective("清晨 · 埃德加宅", "沿石径走到门廊，开门进屋");
             HUD.I.ShowControls(13f);
             HUD.I.Toast("WASD 移动    E 交互", 7f);
             Cinematic = false;
@@ -551,17 +558,17 @@ namespace Silence
                 bool near = dist < 7.5f;
                 if (near)
                 {
-                    HUD.I.Prompt("E   推门进屋");   // 每帧重申，提示条才不会被 0.2 秒计时淡出
+                    HUD.I.Prompt("E   开门");   // 每帧重申，提示条才不会被 0.2 秒计时淡出
                     if (!promptShown)
                     {
-                        HUD.I.SetObjective("清晨 · 埃德加宅", "推开门，她在等你");
+                        HUD.I.SetObjective("清晨 · 埃德加宅", "打开门，她在等你");
                         promptShown = true;
                     }
                 }
                 else if (!near && promptShown)
                 {
                     HUD.I.Prompt(null);
-                    HUD.I.SetObjective("清晨 · 埃德加宅", "沿石径走到门廊，推门进屋");
+                    HUD.I.SetObjective("清晨 · 埃德加宅", "沿石径走到门廊，开门进屋");
                     promptShown = false;
                 }
 
@@ -583,6 +590,8 @@ namespace Silence
 
             HUD.I.Fade(1f, 2.4f);
             yield return new WaitForSeconds(2.6f);
+            // 黑屏期间：卡琳留下的银色右手附到詹姆斯手上，再次亮起时已在遗迹前
+            if (Player != null && Player.Figure != null) Player.Figure.SetSilverHand(true);
             yield return ActTransition(1);
         }
 
@@ -642,6 +651,8 @@ namespace Silence
             HUD.I.Fade(0f, 2.4f);
             HUD.I.ShowControls(14f);
             HUD.I.Toast(act == 1 ? "它不会追你。它只是听得见。" : "全身都在听。大部分地方，走一步就够了", 7f);
+            // 进入遗迹后：屏幕上方浮现“已获得 Silence Hand”，停留后缓慢淡出（独立于字幕，不会冲突）
+            if (act == 1) HUD.I.ShowAcquire("已获得  Silence Hand", 0.9f, 2.6f, 3.4f);
             Cinematic = false;
             _busy = false;
         }
@@ -752,8 +763,11 @@ namespace Silence
             yield return HUD.I.TitleCard(title, sub, line, 1.7f);
         }
 
-        public void OnLetterCollected(char c)
+        public void OnLetterCollected(char c, string tabletKey = "")
         {
+            // 同一块石板只记录一次；已经集齐时也忽略任何多余的字母
+            if (!string.IsNullOrEmpty(tabletKey) && !GameState.MarkTablet(tabletKey)) return;
+            if (GameState.MatchCount(GameState.TargetWord) >= GameState.TargetWord.Length) return;
             if (!GameState.AddLetter(c)) return;
             HUD.I.RefreshLetters(GameState.Letters, GameState.TargetWord);
             int need = GameState.TargetWord.Length;
@@ -831,13 +845,15 @@ namespace Silence
         const int LoseFall = 25;
         const int LoseExposed = 30;
 
-        bool ApplyFail(int penaltyPercent, out bool restarted)
+        bool ApplyFail(int penaltyPercent, out bool restarted, bool keepProgressOnZero = false)
         {
             restarted = false;
             GameState.Hp = Mathf.Max(0f, GameState.Hp - penaltyPercent);
             if (GameState.Hp <= 0.01f)
             {
                 GameState.Hp = 100f;
+                // 摔落类失败：即使生命耗尽也只回到上一检查点，不清空已通过的关卡与石板
+                if (keepProgressOnZero) return false;
                 restarted = true;
                 StartCoroutine(RestartActRoutine());
                 return true;
@@ -937,7 +953,7 @@ namespace Silence
             yield return new WaitForSeconds(1.2f);
             HUD.I.StopSubtitle();
             bool restarted;
-            if (ApplyFail(LoseFall, out restarted)) yield break;
+            if (ApplyFail(LoseFall, out restarted, true)) yield break;
             DoRespawn();
             yield return new WaitForSeconds(0.4f);
             HUD.I.Fade(0f, 1.2f);
@@ -970,7 +986,7 @@ namespace Silence
             yield return new WaitForSeconds(1.2f);
             HUD.I.StopSubtitle();
             bool restarted;
-            if (ApplyFail(LoseFall, out restarted)) yield break;
+            if (ApplyFail(LoseFall, out restarted, true)) yield break;
             DoRespawn();
             yield return new WaitForSeconds(0.4f);
             HUD.I.Fade(0f, 1.2f);
@@ -984,6 +1000,47 @@ namespace Silence
         {
             if (_dead || Paused) return;
             StartCoroutine(FallFailRoutine());
+        }
+
+        /// <summary>天空巨人坠落：不落在体内地板上，直接穿过躯体坠出巨人体外后再结算失败。</summary>
+        public void OnSkyFall()
+        {
+            if (_dead || Paused) return;
+            StartCoroutine(SkyFallRoutine());
+        }
+
+        IEnumerator SkyFallRoutine()
+        {
+            _dead = true;
+            if (Perception.I != null) Perception.I.Paused = true;
+            if (AudioDirector.I != null) AudioDirector.I.Rumble(0.55f);
+            // 关掉碰撞：让角色穿过胸腔地板与躯体，从巨人脚底坠出去
+            if (Player != null) Player.BeginFreeFall(Vector3.down * 3f);
+            float t = 0f;
+            while (PlayerTransform != null && PlayerTransform.position.y > 0f && t < 6f)
+            {
+                t += Time.deltaTime;
+                yield return null;
+            }
+            Cam.Shake(0.6f, 0.5f);
+            if (AudioDirector.I != null) AudioDirector.I.Rumble(0.5f);
+            if (HUD.I != null)
+            {
+                HUD.I.Flash(new Color(0.05f, 0.05f, 0.06f), 0.8f);
+                HUD.I.Subtitle("失败：你从巨人身上摔了下去。", 2.8f);
+            }
+            yield return new WaitForSeconds(1.6f);
+            HUD.I.Fade(1f, 1.8f);
+            yield return new WaitForSeconds(1.1f);
+            HUD.I.StopSubtitle();
+            bool restarted;
+            if (ApplyFail(LoseFall, out restarted, true)) yield break;
+            DoRespawn();
+            yield return new WaitForSeconds(0.4f);
+            HUD.I.Fade(0f, 1.2f);
+            HUD.I.Toast("失败：摔落 · 生命 -" + LoseFall + "%", 3.2f);
+            _dead = false;
+            if (Perception.I != null) Perception.I.Paused = false;
         }
 
         IEnumerator FallFailRoutine()
@@ -1003,7 +1060,7 @@ namespace Silence
             yield return new WaitForSeconds(1.1f);
             HUD.I.StopSubtitle();
             bool restarted;
-            if (ApplyFail(LoseFall, out restarted)) yield break;
+            if (ApplyFail(LoseFall, out restarted, true)) yield break;
             DoRespawn();
             yield return new WaitForSeconds(0.4f);
             HUD.I.Fade(0f, 1.2f);

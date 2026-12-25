@@ -35,6 +35,23 @@ namespace Silence
         static Material _leafB;
         static Material _bark;
         static Material _winSheen;
+        static Material _doorDark;
+        static Material[] _nbWalls;
+        static Material[] _nbRoofs;
+
+        // 街区洋房共用的墙色 / 屋顶色（背景建筑共用同一批材质，避免每栋都新建材质）
+        static readonly Color[] NeighborWalls = new Color[]
+        {
+            new Color(0.74f, 0.80f, 0.86f), new Color(0.90f, 0.86f, 0.76f), new Color(0.80f, 0.84f, 0.78f),
+            new Color(0.86f, 0.82f, 0.74f), new Color(0.76f, 0.82f, 0.88f), new Color(0.88f, 0.84f, 0.78f),
+            new Color(0.80f, 0.86f, 0.80f), new Color(0.84f, 0.78f, 0.70f)
+        };
+        static readonly Color[] NeighborRoofs = new Color[]
+        {
+            new Color(0.26f, 0.26f, 0.30f), new Color(0.32f, 0.24f, 0.20f), new Color(0.22f, 0.24f, 0.28f),
+            new Color(0.28f, 0.22f, 0.20f), new Color(0.24f, 0.26f, 0.30f), new Color(0.30f, 0.24f, 0.22f),
+            new Color(0.22f, 0.24f, 0.28f), new Color(0.26f, 0.22f, 0.19f)
+        };
 
         static void EnsureMaterials()
         {
@@ -50,6 +67,14 @@ namespace Silence
             _leafB = Pal.Lit(new Color(0.28f, 0.54f, 0.20f), 0.05f, 0f);
             _bark = Pal.Lit(new Color(0.28f, 0.21f, 0.15f), 0.06f, 0f);
             _winSheen = Pal.GlowMat(new Color(0.62f, 0.78f, 0.96f, 0.30f), 0.7f, true);
+            _doorDark = Pal.Lit(new Color(0.20f, 0.16f, 0.13f), 0.3f, 0f);
+            _nbWalls = new Material[NeighborWalls.Length];
+            _nbRoofs = new Material[NeighborRoofs.Length];
+            for (int i = 0; i < NeighborWalls.Length; i++)
+            {
+                _nbWalls[i] = Pal.Lit(NeighborWalls[i], 0.1f, 0f);
+                _nbRoofs[i] = Pal.Lit(NeighborRoofs[i], 0.15f, 0f);
+            }
         }
 
         public static PrologueSetup Build(GameDirector d)
@@ -376,9 +401,8 @@ namespace Silence
 
             BuildInteriorDetail(t);
 
-            // 薇拉
-            GameObject vera = Figures.Vera(t, new Vector3(0.4f, 0.4f, 31.5f), new Vector3(0f, 186f, 0f));
-            vera.AddComponent<IdleSway>();
+            // 薇拉（卡琳）：Rocketbox 写实女性角色
+            GameObject vera = VeraBuilder.Build(t, new Vector3(0.4f, 0.4f, 31.5f), new Vector3(0f, 186f, 0f));
             s.VeraSpot = vera.transform;
             s.LivingRoomCenter = Prim.Group(t, "LivingRoomCenter", new Vector3(0f, 1.6f, 27f)).transform;
             Env.Point(t, new Vector3(0f, 5.4f, 27f), new Color(1f, 0.86f, 0.72f), 18f, 0.9f);
@@ -509,6 +533,23 @@ namespace Silence
             Neighbor(t, 46f, 24f, true, new Color(0.78f, 0.82f, 0.86f), new Color(0.22f, 0.24f, 0.28f), false, 201);
             Neighbor(t, 82f, 24f, true, new Color(0.88f, 0.84f, 0.76f), new Color(0.30f, 0.24f, 0.20f), true, 203);
 
+            // 对面一排的补位洋房：填进原有两栋之间的空隙，不再露出大片空草坪
+            for (int i = 0; i < 6; i++)
+            {
+                float cx = -86.5f + i * 36f;   // 原排每 36m 一栋，这里补在每两栋之间
+                Neighbor(t, cx, -17.5f, false, NeighborWalls[(i * 2 + 1) % NeighborWalls.Length],
+                    NeighborRoofs[(i * 2 + 3) % NeighborRoofs.Length], false, 110 + i, false);
+            }
+            // 同侧补位洋房（不放车库、不另种院树，避免和左右邻居的车库相碰）
+            Neighbor(t, -52f, 24f, true, new Color(0.82f, 0.86f, 0.80f), new Color(0.24f, 0.24f, 0.28f), false, 204, false);
+            Neighbor(t, 29f, 24f, true, new Color(0.88f, 0.84f, 0.74f), new Color(0.30f, 0.24f, 0.20f), false, 205, false);
+            Neighbor(t, 64f, 24f, true, new Color(0.76f, 0.80f, 0.86f), new Color(0.22f, 0.24f, 0.28f), false, 206, false);
+            // 主角家与左侧邻居车库之间的窄地块
+            BgHouse(t, -18.0f, 24f, true, 299, 0, 9.0f, 8.2f);
+
+            // 街道两端继续排满洋房，并在住宅后方铺出第二、三、四排街区
+            BuildBackdrop(t);
+
             // 近侧人行道边的行道树（避开主角家门前的车道和门口）
             Tree(t, new Vector3(-14f, 0f, 9.4f), 3.3f, 2.3f);
             Tree(t, new Vector3(24f, 0f, 9.2f), 3.5f, 2.4f);
@@ -535,21 +576,169 @@ namespace Silence
                 }
             }
 
+            // 延伸段人行道树：让长街两端的行道树也连成一线
+            for (float x = -240f; x <= 240f; x += 18f)
+            {
+                if (x > -112f && x < 112f) continue;   // 中段已有行道树
+                Tree(t, new Vector3(x, 0f, 9.3f), 3.2f, 2.2f);
+                Tree(t, new Vector3(x + 9f, 0f, -6.1f), 3.3f, 2.2f);
+            }
+            // 前后院之间的树，把成排的房子隔成有生活气的街区
+            for (int i = 0; i < 18; i++)
+            {
+                float x = -232f + i * 27f + (i % 3) * 3f;
+                Tree(t, new Vector3(x, 0f, -35f - (i % 2) * 2f), 3.1f, 2.0f);
+                if (Mathf.Abs(x) > 24f)
+                    Tree(t, new Vector3(x + 8f, 0f, 39f + (i % 2) * 3f), 3.2f, 2.1f);
+            }
+
             // 远处的树带，让地平线不至于是一根直线
             Random.State st = Random.state;
             Random.InitState(2024);
             for (int i = 0; i < 22; i++)
             {
-                float x = Random.Range(-220f, 220f);
-                float z = Random.Range(-150f, 150f);
-                if (Mathf.Abs(z) < 40f && Mathf.Abs(x) < 80f) continue;
+                float x = Random.Range(-240f, 240f);
+                float z = Random.Range(-170f, 170f);
+                if (Mathf.Abs(z) < 134f) continue;   // 中段已经排满住宅，树带只放在更远的地平线上
                 Tree(t, new Vector3(x, 0f, z), Random.Range(3f, 4.6f), Random.Range(2.2f, 3.4f));
             }
             Random.state = st;
         }
 
+        /// <summary>
+        /// 街区延伸：把长街两端的洋房接上，并在住宅后方铺出第二、三、四排房子，
+        /// 让开场动画和主菜单镜头里不再是一大片空草坪。
+        /// </summary>
+        static void BuildBackdrop(Transform t)
+        {
+            // 第一排向长街两端延伸
+            for (int i = 0; i < 6; i++)
+            {
+                BgHouse(t, -128f - i * 23f, -17.5f, false, 300 + i, 0);
+                BgHouse(t, 133f + i * 23f, -17.5f, false, 320 + i, 0);
+            }
+            for (int i = 0; i < 7; i++)
+            {
+                BgHouse(t, -92f - i * 23f, 24f, true, 340 + i, 0);
+                BgHouse(t, 110f + i * 22.5f, 24f, true, 360 + i, 0);
+            }
+
+            // 第二、三排：街道两侧纵深铺开
+            for (int i = 0; i < 19; i++)
+            {
+                BgHouse(t, -247f + i * 27.5f, -48f, false, 400 + i, 1);
+                BgHouse(t, -238f + i * 27.5f, 57f, true, 500 + i, 1);
+            }
+            for (int i = 0; i < 18; i++)
+            {
+                BgHouse(t, -238f + i * 28f, -80f, false, 600 + i, 1);
+                BgHouse(t, -233f + i * 28f, 89f, true, 700 + i, 1);
+            }
+            // 第四排：更远，用简化体量收住天际线
+            for (int i = 0; i < 17; i++)
+            {
+                BgHouse(t, -248f + i * 30.5f, -114f, false, 800 + i, 2);
+                BgHouse(t, -242f + i * 30.5f, 123f, true, 900 + i, 2);
+            }
+        }
+
+        /// <summary>
+        /// 背景洋房：统一两层、人字顶、山墙、烟囱、门廊与窗。
+        /// lod 0/1 带完整门窗门廊，lod 2 只保留体量与屋顶轮廓；全部剥掉碰撞、不投影。
+        /// </summary>
+        static void BgHouse(Transform t, float cx, float cz, bool frontNeg, int seed, int lod, float forceW = 0f, float forceD = 0f)
+        {
+            Random.State st = Random.state;
+            Random.InitState(seed * 7919 + 101);
+            Material wall = _nbWalls[Mathf.Abs(seed * 5 + 3) % _nbWalls.Length];
+            Material roof = _nbRoofs[Mathf.Abs(seed * 3 + 1) % _nbRoofs.Length];
+            float w = forceW > 0f ? forceW : Random.Range(11.6f, 13.6f);
+            float d = forceD > 0f ? forceD : Random.Range(8.4f, 9.2f);
+            float h = lod == 2 ? Random.Range(5.4f, 6.3f) : Random.Range(5.9f, 6.7f);
+            float rise = Random.Range(2.3f, 2.8f);
+            Random.state = st;
+
+            GameObject g = new GameObject("BG_House");
+            g.transform.SetParent(t, false);
+            Transform gt = g.transform;
+
+            float dirZ = frontNeg ? -1f : 1f;
+            float frontZ = cz + dirZ * d * 0.5f;
+            float baseY = 0.3f;
+
+            Prim.Box(gt, new Vector3(cx, 0.2f, cz), new Vector3(w + 0.5f, 0.4f, d + 0.5f), _concrete, "BG_Found");
+            Prim.Box(gt, new Vector3(cx, baseY + h * 0.5f, cz), new Vector3(w, h, d), wall, "BG_Body");
+
+            // 人字顶
+            float halfD = d * 0.5f + 0.5f;
+            float slopeLen = Mathf.Sqrt(halfD * halfD + rise * rise) + 0.25f;
+            float ang = Mathf.Atan2(rise, halfD) * Mathf.Rad2Deg;
+            float roofY = baseY + h + rise * 0.5f;
+            Prim.BoxRot(gt, new Vector3(cx, roofY, cz + dirZ * halfD * 0.5f), new Vector3(w + 1.0f, 0.30f, slopeLen),
+                Quaternion.Euler(dirZ > 0 ? ang : -ang, 0f, 0f), roof, "BG_RoofFront");
+            Prim.BoxRot(gt, new Vector3(cx, roofY, cz - dirZ * halfD * 0.5f), new Vector3(w + 1.0f, 0.30f, slopeLen),
+                Quaternion.Euler(dirZ > 0 ? -ang : ang, 0f, 0f), roof, "BG_RoofBack");
+            Prim.Box(gt, new Vector3(cx, baseY + h + 0.04f, cz), new Vector3(w + 1.2f, 0.20f, d + 1.2f), _white, "BG_Eave");
+
+            // 山墙收口
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float x = cx + side * (w * 0.5f - 0.08f);
+                Prim.Box(gt, new Vector3(x, baseY + h + rise * 0.24f, cz), new Vector3(0.32f, rise * 0.48f, d * 0.86f), wall, "BG_Gable");
+                Prim.Box(gt, new Vector3(x, baseY + h + rise * 0.66f, cz), new Vector3(0.32f, rise * 0.36f, d * 0.52f), wall, "BG_Gable");
+                if (lod < 2)
+                    Prim.Box(gt, new Vector3(x, baseY + h + rise * 0.93f, cz), new Vector3(0.32f, rise * 0.20f, d * 0.22f), wall, "BG_Gable");
+            }
+            // 烟囱
+            Prim.Box(gt, new Vector3(cx - w * 0.26f, baseY + h + rise * 0.75f, cz + d * 0.12f),
+                new Vector3(0.95f, rise + 1.7f, 0.95f), _brick, "BG_Chimney");
+
+            // 正门
+            float doorX = cx - w * 0.06f;
+            Prim.Box(gt, new Vector3(doorX, 1.35f, frontZ + dirZ * 0.05f), new Vector3(1.1f, 2.15f, 0.10f), _doorDark, "BG_Door");
+
+            // 窗：lod 0/1 两层带窗楣，lod 2 只留两个暗窗
+            float[] offs = new float[] { w * 0.28f, -w * 0.28f };
+            int rows = lod == 2 ? 1 : 2;
+            for (int i = 0; i < offs.Length; i++)
+            {
+                for (int row = 0; row < rows; row++)
+                {
+                    float wx = cx + offs[i];
+                    float wy = row == 0 ? 1.95f : 4.35f;
+                    Prim.Box(gt, new Vector3(wx, wy, frontZ + dirZ * 0.06f), new Vector3(2.0f, 1.45f, 0.08f), Pal.Glass, "BG_Window");
+                    if (lod < 2)
+                    {
+                        Prim.Box(gt, new Vector3(wx, wy + 0.78f, frontZ + dirZ * 0.10f), new Vector3(2.24f, 0.12f, 0.15f), _white, "BG_WinTrim");
+                        Prim.Box(gt, new Vector3(wx, wy - 0.78f, frontZ + dirZ * 0.10f), new Vector3(2.24f, 0.12f, 0.15f), _white, "BG_WinTrim");
+                    }
+                }
+            }
+            if (lod < 2)
+                Prim.Box(gt, new Vector3(cx, 3.25f, frontZ + dirZ * 0.10f), new Vector3(w + 0.2f, 0.18f, 0.14f), _white, "BG_Belt");
+
+            // 门廊
+            if (lod < 2)
+            {
+                float pz = frontZ + dirZ * 1.0f;
+                float pw = Mathf.Min(5.0f, w * 0.52f);
+                Prim.Box(gt, new Vector3(doorX, 0.26f, pz), new Vector3(pw, 0.52f, 2.2f), _concrete, "BG_Porch");
+                Prim.Box(gt, new Vector3(doorX, 3.15f, pz), new Vector3(pw + 0.6f, 0.20f, 2.5f), roof, "BG_PorchRoof");
+                for (int k = -1; k <= 1; k += 2)
+                    Prim.Box(gt, new Vector3(doorX + k * (pw * 0.5f - 0.25f), 1.8f, frontZ + dirZ * 1.85f),
+                        new Vector3(0.16f, 2.7f, 0.16f), _white, "BG_Post");
+            }
+
+            if (lod > 0)
+            {
+                // 第一排与近邻一样参与碰撞和光影；后几排只做远景，剥掉碰撞与投影
+                Prim.StripColliders(g);
+                Prim.NoShadows(g);
+            }
+        }
+
         /// <summary>邻居家的洋房：两层、门廊、人字顶、山墙、可选车库。</summary>
-        static void Neighbor(Transform t, float cx, float cz, bool frontNeg, Color wallCol, Color roofCol, bool garage, int seed)
+        static void Neighbor(Transform t, float cx, float cz, bool frontNeg, Color wallCol, Color roofCol, bool garage, int seed, bool frontTree = true)
         {
             Material wall = Pal.Lit(wallCol, 0.1f, 0f);
             Material roof = Pal.Lit(roofCol, 0.15f, 0f);
@@ -628,7 +817,8 @@ namespace Silence
                 float bx = cx - 4.8f + i * 1.4f + (seed % 3) * 0.1f;
                 Prim.Sph(t, new Vector3(bx, 0.42f, frontZ + dirZ * 0.9f), 0.5f, i % 2 == 0 ? _leafA : _leafB, "NB_Bush");
             }
-            Tree(t, new Vector3(cx - w * 0.5f - 2.6f, 0f, frontZ + dirZ * 2.8f), 2.9f, 1.9f);
+            if (frontTree)
+                Tree(t, new Vector3(cx - w * 0.5f - 2.6f, 0f, frontZ + dirZ * 2.8f), 2.9f, 1.9f);
         }
 
         static void Cable(Transform t, Vector3 a, Vector3 b, float sag)

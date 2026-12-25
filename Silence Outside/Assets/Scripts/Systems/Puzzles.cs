@@ -225,6 +225,7 @@ namespace Silence
         Transform _stick;
         bool _down;
 
+        public bool IsDown { get { return _down; } }
         public override string Prompt { get { return Label; } }
         public override Vector3 Focus { get { return transform.position + Vector3.up * 0.85f; } }
 
@@ -403,8 +404,17 @@ namespace Silence
         public RuneGate Gate;
         public int Count = 3;
         public Renderer[] Lamps;
+        /// <summary>大于 0 时：点亮第一盏灯后开始倒计时，倒计时结束会从第一盏灯重新开始。</summary>
+        public float TimeLimit = 0f;
         int _next = 1;
         bool _open;
+        bool _timing;
+        float _left;
+
+        // 五根星桩与它们的五个站位（重置时随机打乱站位，星桩本身和点数不变）
+        StarPillar[] _pillars;
+        Vector3[] _slots;
+        int[] _slotOfPillar;
 
         public static StarGate Attach(RuneGate gate, int count, float s)
         {
@@ -423,6 +433,31 @@ namespace Silence
             return sg;
         }
 
+        /// <summary>登记星桩与它们的站位，供重置时随机换位使用。</summary>
+        public void SetPillars(StarPillar[] pillars, Vector3[] slots)
+        {
+            _pillars = pillars;
+            _slots = slots;
+            int n = pillars != null ? pillars.Length : 0;
+            _slotOfPillar = new int[n];
+            for (int i = 0; i < n; i++) _slotOfPillar[i] = i;
+        }
+
+        void Update()
+        {
+            if (!_timing || _open || TimeLimit <= 0f) return;
+            GameDirector d = GameDirector.I;
+            if (d != null && (d.Paused || d.InMenu || d.Cinematic)) return;
+            _left -= Time.deltaTime;
+            if (_left <= 0f)
+            {
+                ResetProgress();
+                if (HUD.I != null) HUD.I.Toast("重置倒计时结束 —— 星柱换位，从第一颗星重新开始。", 2.8f);
+                return;
+            }
+            if (HUD.I != null) HUD.I.SetCountdown(_left);
+        }
+
         public void Press(int rank)
         {
             if (_open || Gate == null) return;
@@ -433,16 +468,80 @@ namespace Silence
                 if (_next > Count)
                 {
                     _open = true;
+                    _timing = false;
+                    if (HUD.I != null) HUD.I.ShowCountdown(false);
                     Gate.SetOpen(true);
                     if (HUD.I != null) HUD.I.Toast("星序对上了 —— 闸门打开", 3.2f);
                 }
-                else if (AudioDirector.I != null) AudioDirector.I.Click();
+                else
+                {
+                    if (AudioDirector.I != null) AudioDirector.I.Click();
+                    // 点亮第一盏灯后，右上角开始倒计时
+                    if (_next == 2 && TimeLimit > 0f)
+                    {
+                        _timing = true;
+                        _left = TimeLimit;
+                        if (HUD.I != null)
+                        {
+                            HUD.I.ShowCountdown(true);
+                            HUD.I.SetCountdown(_left);
+                        }
+                    }
+                }
             }
             else
             {
-                _next = 1;
-                Refresh();
-                if (HUD.I != null) HUD.I.Toast("星序乱了，从头再来。", 2.6f);
+                ResetProgress();
+                if (HUD.I != null) HUD.I.Toast("星序乱了 —— 星柱换位，从头再来。", 2.6f);
+            }
+        }
+
+        /// <summary>回到初始状态：所有星灯熄灭、星柱随机换位，必须从第一盏灯重新开始。</summary>
+        void ResetProgress()
+        {
+            _next = 1;
+            _timing = false;
+            _left = 0f;
+            Refresh();
+            ShufflePillars();
+            if (HUD.I != null) HUD.I.ShowCountdown(false);
+        }
+
+        /// <summary>
+        /// 把五根星桩随机重新分配到五个站位：只移动整根星桩，不改变它的点数，
+        /// 因此始终是 1~5 点各一根；并保证和上一次的排布不同。
+        /// </summary>
+        void ShufflePillars()
+        {
+            if (_pillars == null || _slots == null || _pillars.Length != _slots.Length || _pillars.Length < 2) return;
+            int n = _pillars.Length;
+            int[] next = new int[n];
+            bool changed = false;
+            for (int attempt = 0; attempt < 12 && !changed; attempt++)
+            {
+                for (int i = 0; i < n; i++) next[i] = i;
+                for (int i = n - 1; i > 0; i--)
+                {
+                    int j = Random.Range(0, i + 1);
+                    int tmp = next[i];
+                    next[i] = next[j];
+                    next[j] = tmp;
+                }
+                for (int i = 0; i < n; i++)
+                    if (next[i] != _slotOfPillar[i]) { changed = true; break; }
+            }
+            if (!changed)
+            {
+                // 极端情况下也交换首尾两根星柱，保证位置确实发生变化
+                for (int i = 0; i < n; i++) next[i] = _slotOfPillar[i];
+                int tmp = next[0];
+                next[0] = next[n - 1];
+                next[n - 1] = tmp;
+            }
+            for (int i = 0; i < n; i++)
+            {
+                _slotOfPillar[i] = next[i];
+                if (_pillars[i] != null) _pillars[i].transform.position = _slots[next[i]];
             }
         }
 

@@ -39,7 +39,8 @@ namespace Silence
         }
     }
 
-    public class PlayerFigure
+    /// <summary>旧版程序化人体（保留作备用与供 Figures.Man 复用头部构件；游戏内已改用 Rocketbox 写实角色）。</summary>
+    public class LegacyPlayerFigure
     {
         public Transform Root;
         public bool Talking;       // 对话时由 Cinematics 打开：头会点、手动、身体轻晃
@@ -56,10 +57,10 @@ namespace Silence
         float _talkT;
         float _landDip;
 
-        public static PlayerFigure Build(Transform parent, Vector3 localPos)
+        public static LegacyPlayerFigure Build(Transform parent, Vector3 localPos)
         {
             FigMat.Init();
-            PlayerFigure f = new PlayerFigure();
+            LegacyPlayerFigure f = new LegacyPlayerFigure();
 
             GameObject root = new GameObject("PlayerFigure");
             root.transform.SetParent(parent, false);
@@ -509,7 +510,7 @@ namespace Silence
             Transform head = new GameObject("ManHead").transform;
             head.SetParent(root.transform, false);
             head.localPosition = new Vector3(0f, 1.665f, 0f);
-            PlayerFigure.HeadOn(head, FigMat.HairDark);
+            LegacyPlayerFigure.HeadOn(head, FigMat.HairDark);
 
             Prim.SetLayer(root, 2);
             Prim.StripColliders(root);
@@ -586,22 +587,49 @@ namespace Silence
         }
     }
 
-    /// <summary>薇拉会缓慢地把视线转向玩家，并叠加说话时的点头 / 侧倾，让对话不像两尊雕像。</summary>
+    /// <summary>薇拉会缓慢地把头转向玩家，并叠加说话时的点头 / 侧倾；在骨骼动画之上做增量旋转，不破坏动作。</summary>
     public class VeraGaze : MonoBehaviour
     {
         public Transform Head;
         public float Range = 62f;
         public float NodX, NodY, TiltZ;   // 由 TalkRig 驱动
 
+        float _yaw, _pitch;
+
         void LateUpdate()
         {
             if (Head == null || GameDirector.I == null || GameDirector.I.PlayerTransform == null) return;
-            Vector3 dir = GameDirector.I.PlayerTransform.position + Vector3.up * 1.55f - Head.position;
-            if (dir.sqrMagnitude < 0.01f) return;
-            Quaternion want = Quaternion.LookRotation(dir.normalized, Vector3.up) * Quaternion.Euler(NodX, NodY, TiltZ);
-            float ang = Quaternion.Angle(transform.rotation, want);
-            if (ang > Range) return;
-            Head.rotation = Quaternion.Slerp(Head.rotation, want, Time.deltaTime * 1.6f);
+            Vector3 target = GameDirector.I.PlayerTransform.position + Vector3.up * 1.55f;
+            Vector3 dir = target - Head.position;
+            Vector3 flat = new Vector3(dir.x, 0f, dir.z);
+            Vector3 fwd = transform.forward;
+            fwd.y = 0f;
+            float targetYaw = 0f, targetPitch = 0f;
+            if (flat.sqrMagnitude > 0.0001f && fwd.sqrMagnitude > 0.0001f)
+            {
+                flat.Normalize();
+                fwd.Normalize();
+                if (Vector3.Angle(fwd, flat) <= Range)
+                {
+                    Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
+                    targetYaw = Mathf.Clamp(Mathf.Atan2(Vector3.Dot(flat, right), Vector3.Dot(flat, fwd)) * Mathf.Rad2Deg, -34f, 34f);
+                    targetPitch = Mathf.Clamp(Mathf.Atan2(dir.y, flat.magnitude) * Mathf.Rad2Deg, -18f, 18f);
+                }
+            }
+            float k = 1f - Mathf.Exp(-4f * Time.deltaTime);
+            _yaw = Mathf.Lerp(_yaw, targetYaw, k);
+            _pitch = Mathf.Lerp(_pitch, targetPitch, k);
+
+            Vector3 f = transform.forward;
+            f.y = 0f;
+            if (f.sqrMagnitude < 0.0001f) f = Vector3.forward;
+            f.Normalize();
+            Vector3 up = Vector3.up;
+            Vector3 rightAxis = Vector3.Cross(up, f).normalized;
+            Quaternion delta = Quaternion.AngleAxis(_yaw + NodY, up)
+                             * Quaternion.AngleAxis(-_pitch + NodX, rightAxis)
+                             * Quaternion.AngleAxis(TiltZ, f);
+            Head.rotation = delta * Head.rotation;
         }
     }
 
@@ -620,10 +648,12 @@ namespace Silence
         float _s;
         float _t;
         Vector3 _restL, _restR;
+        RocketboxRig _rig;
 
         void Start()
         {
             _t = Seed;
+            _rig = GetComponent<RocketboxRig>();
             if (ArmL != null) _restL = ArmL.localEulerAngles;
             if (ArmR != null) _restR = ArmR.localEulerAngles;
         }
@@ -631,6 +661,7 @@ namespace Silence
         public void Say(bool on)
         {
             Speaking = on ? 1f : 0f;
+            if (_rig != null) _rig.Talking = on;
         }
 
         void Update()

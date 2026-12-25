@@ -13,6 +13,7 @@ namespace Silence
         public float px, py, pz;
         public float yaw;
         public string letters = "";
+        public string tablets = "";
         public bool word1, word2;
         public bool insideBody;
         public int deaths;

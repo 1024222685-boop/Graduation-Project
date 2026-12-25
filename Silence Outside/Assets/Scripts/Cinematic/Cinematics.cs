@@ -378,10 +378,17 @@ namespace Silence
             Cut(d, wide0, wideLook, 40f);
             VeraSay(veraRig, true);
             Say("卡琳：如果你一定要去——别出声。", 4.4f);
-            yield return Shot(d, wide0, wide0 + new Vector3(1.5f, -0.18f, 2.1f), wideLook, new Vector3(0.4f, 1.35f, 30.6f), 7.6f, 40f, 36f);
+            yield return Shot(d, wide0, wide0 + new Vector3(1.5f, -0.18f, 2.1f), wideLook, new Vector3(0.4f, 1.35f, 30.6f), 6.4f, 40f, 36f);
             VeraSay(veraRig, false);
-            Say("她把手放在桌上，像是按住一句没说完的话。", 4.2f);
-            yield return Wait(3.4f);
+
+            // 十：最后的叮嘱——把银色右手交给他
+            Vector3 vLast = vCam + new Vector3(0.02f, -0.015f, 0.05f);
+            Cut(d, vLast, vFace, 25f);
+            VeraSay(veraRig, true);
+            Say("卡琳：把这个附在你的手上吧，或许对你有帮助。", 5.0f);
+            yield return Shot(d, vLast, vLast + new Vector3(-0.06f, -0.01f, -0.03f), vFace, vFace, 5.2f, 25f, 24f);
+            VeraSay(veraRig, false);
+            yield return Wait(0.8f);
 
             VeraSay(veraRig, false);
             HeroSay(fig, false);

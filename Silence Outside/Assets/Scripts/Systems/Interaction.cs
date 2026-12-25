@@ -98,6 +98,7 @@ namespace Silence
     public class LetterTablet : Interactable
     {
         public char Letter;
+        public string TabletKey = "";
         public TabletLock Lock = TabletLock.None;
         bool _taken;
         bool _locked;
@@ -284,6 +285,14 @@ namespace Silence
                 if (HUD.I != null) HUD.I.Toast(LockPrompt(), 3.0f);
                 return;
             }
+            // 这块石板已经被拾取过（例如旧世界残留/重建），直接消失，绝不重复计字母
+            if (!string.IsNullOrEmpty(TabletKey) && GameState.HasTablet(TabletKey))
+            {
+                _taken = true;
+                if (HUD.I != null) HUD.I.Prompt(null);
+                Destroy(gameObject);
+                return;
+            }
             _taken = true;
             if (AudioDirector.I != null) AudioDirector.I.Pickup();
             if (HUD.I != null)
@@ -291,7 +300,7 @@ namespace Silence
                 HUD.I.LetterStamp(Letter);
                 HUD.I.Prompt(null);
             }
-            if (GameDirector.I != null) GameDirector.I.OnLetterCollected(Letter);
+            if (GameDirector.I != null) GameDirector.I.OnLetterCollected(Letter, TabletKey);
             StartCoroutine(Vanish());
         }
 

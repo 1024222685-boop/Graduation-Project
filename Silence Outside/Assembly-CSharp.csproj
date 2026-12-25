@@ -79,6 +79,7 @@
     <Compile Include="Assets\Scripts\Core\GameState.cs" />
     <Compile Include="Assets\Scripts\Core\SaveSystem.cs" />
     <Compile Include="Assets\Scripts\Levels\Env.cs" />
+    <Compile Include="Assets\Scripts\World\CharacterRig.cs" />
     <Compile Include="Assets\Scripts\Levels\Acts.cs" />
     <Compile Include="Assets\Scripts\Levels\LevelSetup.cs" />
     <Compile Include="Assets\Scripts\Levels\Prologue.cs" />
