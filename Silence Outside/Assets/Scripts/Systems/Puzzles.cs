@@ -674,6 +674,10 @@ namespace Silence
         public float StrongTime = 2.2f;
         public float LightForce = 2.4f;
         public float StrongForce = 6.0f;
+        // 可选提示文本（为空则用默认的风廊提示）
+        public string HintLight;
+        public string HintStrong;
+        public string HintCalm;
 
         /// <summary>蓝色风纹（WindMotes）：只在起风时显示，平静时隐藏。</summary>
         public WindMotes Motes;
@@ -722,9 +726,12 @@ namespace Silence
 
             if (_phase != old)
             {
-                if (_phase == 1 && HUD.I != null) HUD.I.Toast("微风起了 —— 按住 Ctrl 蹲下，等它过去（约 3 秒）", 3.0f);
-                else if (_phase == 2 && HUD.I != null) HUD.I.Toast("强风来了 —— 蹲稳别动！", 2.2f);
-                else if (_phase == 0 && HUD.I != null) HUD.I.Toast("风停了 —— 站起来快走！", 2.0f);
+                if (_phase == 1 && HUD.I != null)
+                    HUD.I.Toast(string.IsNullOrEmpty(HintLight) ? "微风起了 —— 按住 Ctrl 蹲下，等它过去（约 3 秒）" : HintLight, 3.0f);
+                else if (_phase == 2 && HUD.I != null)
+                    HUD.I.Toast(string.IsNullOrEmpty(HintStrong) ? "强风来了 —— 蹲稳别动！" : HintStrong, 2.2f);
+                else if (_phase == 0 && HUD.I != null)
+                    HUD.I.Toast(string.IsNullOrEmpty(HintCalm) ? "风停了 —— 站起来快走！" : HintCalm, 2.0f);
                 if (_phase >= 1 && AudioDirector.I != null) AudioDirector.I.Rumble(_phase == 2 ? 0.34f : 0.15f);
                 // 有风才显示蓝色风纹：微风/强风显示，平静隐藏
                 ShowMotes(_phase >= 1, _phase == 2);

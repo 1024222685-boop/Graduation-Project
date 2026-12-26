@@ -77,7 +77,15 @@ namespace Silence
                     for (int i = 0; i < _bands.Length; i++)
                         if (_bands[i] != null) _bands[i].sharedMaterial = mat;
                 }
-                if (HUD.I != null)
+                // 只在海之巨人第一关、人还没过门时提示；过完第一关后潮汐照旧，但不再刷提示
+                bool showHint = false;
+                PlayerController pc = PlayerController.I;
+                if (pc != null && GameState.InsideBody && GameState.Stage == StageId.Act2_1)
+                {
+                    Vector3 lp = Gate.transform.InverseTransformPoint(pc.transform.position);
+                    showHint = lp.z < 0.5f && lp.sqrMagnitude < 16f * 16f;
+                }
+                if (showHint && HUD.I != null)
                 {
                     if (low) HUD.I.Toast("退潮了 —— 快穿过去！", 2.2f);
                     else if (_t > 0.5f) HUD.I.Toast("涨潮了 —— 等下一次退潮", 2.2f);

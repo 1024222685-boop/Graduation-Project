@@ -58,11 +58,11 @@ namespace Silence
                 "这里没有大地，只有它的骨腔，和窗外的天空。",
                 "星子落在石阶上，等着你按次序去碰。",
                 "三盏灯，只许中间那一盏睁着。",
-                "两扇门轮流呼吸，别夹在它们中间。",
+                "两扇门轮流呼吸，风又从侧面推你 —— 蹲稳，别夹在它们中间。",
                 "它闭着眼，但仍在看。",
                 "风从四面的大窗灌进来 —— 起风时，蹲下。",
                 "它只追会动的东西。",
-                "五颗星，一一点名；十八拍之内，别让它们换了坐席。" }
+                "五颗星，一一点名；十拍之内，别让它们换了坐席。" }
         };
 
         // 每一关进入时弹出的碑文提示：全部写成谜语，只给意象与线索，不直接说该按哪个开关
@@ -85,11 +85,11 @@ namespace Silence
                 "碑文：把四只眼全都点亮 —— 别信那只让你眼前一黑的手。",
                 "碑文：五颗星，轻的先落，重的后落；最重的那颗要等四颗之后。",
                 "碑文：三只眼里，只许中间那一只睁着；两旁都要合上。",
-                "碑文：它们轮流喘气：一扇张嘴，一扇合唇；你只许活在张嘴里，脚步不能慢。",
+                "碑文：它们轮流喘气：一扇张嘴，一扇合唇；风从侧面推你，站着硬顶会被推下石阶 —— 蹲低了，等两张嘴对上的一瞬再走。",
                 "碑文：它只看见站着的人；把自己折矮一半，稳稳地等一会儿。",
                 "碑文：风认得出站着的人；你伏低身子，它就当你是石阶。",
                 "碑文：它只追会动的东西。让影子先走，你留在原地，久一点。",
-                "碑文：五颗星，少者先醒，多者后明；第一颗醒后，只余十八拍 —— 拍尽，或点错了名，它们便彼此换了坐席，连先醒的那颗也装起陌生来。" }
+                "碑文：五颗星，少者先醒，多者后明；第一颗醒后，只余十拍 —— 拍尽，或点错了名，它们便彼此换了坐席，连先醒的那颗也装起陌生来。" }
         };
 
         // 每一关的“关卡落脚石”（这里有触发器与该关出口的机关闸门）
@@ -599,7 +599,8 @@ namespace Silence
                 }
             }
 
-            // 第 4 关（P7 出口与 P8 出口）：双生门 —— 两扇闸门轮流呼吸（周期更短），等它张开再一口气穿过
+            // 第 4 关（P7 出口与 P8 出口）：双生门 + 侧向强风 —— 两扇闸门轮流呼吸（周期更短），
+            // 同时整段走廊不断刮来侧风/强风，站着会被吹偏推向边缘，必须蹲稳或抓准间隙冲过去。
             {
                 RuneGate ga = GateAt(t, rig, 7, s, out Vector3 dir, out Vector3 lat);
                 RuneGate gb = GateAt(t, rig, 8, s, out Vector3 dir2, out Vector3 lat2);
@@ -607,6 +608,35 @@ namespace Silence
                 og.A = ga;
                 og.B = gb;
                 og.Period = 1.9f;
+
+                Vector3 min = rig.P[7], max = rig.P[7];
+                for (int i = 7; i <= 8; i++)
+                {
+                    min = Vector3.Min(min, rig.P[i]);
+                    max = Vector3.Max(max, rig.P[i]);
+                }
+                Vector3 center = (min + max) * 0.5f + Vector3.up * 0.9f * s;
+                Vector3 size = (max - min) + new Vector3(4.8f, 5.5f, 4.8f) * s;
+                Vector3 wdir, wlat;
+                Frame(rig, 7, out wdir, out wlat);
+                // 侧风：垂直于前进方向，把站着的人往石阶边缘推
+                Vector3 side = wlat.sqrMagnitude > 0.01f ? wlat.normalized : Vector3.right;
+
+                GameObject gz = new GameObject("TwinGateGust");
+                gz.transform.SetParent(t, false);
+                gz.transform.localPosition = center;
+                GustZone gust = gz.AddComponent<GustZone>();
+                gust.Size = size;
+                gust.Direction = side;
+                gust.CalmTime = 0.9f;
+                gust.LightTime = 0.9f;
+                gust.StrongTime = 3.4f;     // 强风占大头，只留很短的间隙
+                gust.LightForce = 6.0f;
+                gust.StrongForce = 13.0f;
+                gust.HintLight = "风起了 —— 蹲下稳住，盯紧两扇门";
+                gust.HintStrong = "强风来了 —— 蹲低别被吹下石阶，等门开的一瞬再冲";
+                gust.HintCalm = "风势一缓 —— 站起来，抓住门的间隙！";
+                gust.Motes = Trials.WindStreaks(t, center, size, side, 46, 1.35f);
             }
 
             // 第 5 关（P9 出口）：蹲影门 —— 在门前蹲下保持片刻，它就把你当影子
@@ -652,11 +682,11 @@ namespace Silence
             }
 
             // 第 8 关（P15 出口）：星序门·五 —— 五根星桩（2 / 5 / 1 / 3 / 4 个光点），按 1→2→3→4→5 触碰；
-            // 点亮第一颗星后右上角出现 18 秒“重置倒计时”，超时或碰错都会让五根星桩随机换位并从第一颗重来。
+            // 点亮第一颗星后右上角出现 10 秒“重置倒计时”，超时或碰错都会让五根星桩随机换位并从第一颗重来。
             {
                 RuneGate g = GateAt(t, rig, 15, s, out Vector3 dir, out Vector3 lat);
                 StarGate sg = StarGate.Attach(g, 5, s);
-                sg.TimeLimit = 18f;   // 点亮第一盏灯后右上角出现 18 秒重置倒计时
+                sg.TimeLimit = 10f;   // 点亮第一盏灯后右上角出现 10 秒重置倒计时
                 int[] ranks = new int[] { 2, 5, 1, 3, 4 };
                 StarPillar[] pillars = new StarPillar[5];
                 Vector3[] slots = new Vector3[5];
