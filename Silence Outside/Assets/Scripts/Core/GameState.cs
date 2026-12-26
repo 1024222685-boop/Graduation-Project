@@ -8,7 +8,10 @@ namespace Silence
         None = 0,
         Prologue = 1,
         Act1_1 = 11, Act1_2 = 12, Act1_3 = 13, Act1_4 = 14, Act1_5 = 15, Act1_6 = 16,
-        Act2_1 = 21, Act2_2 = 22, Act2_3 = 23, Act2_4 = 24, Act2_5 = 25, Act2_6 = 26, Act2_7 = 27, Act2_8 = 28,
+        // 第二幕·海之巨人（ADRIFT 六关）
+        Act2_1 = 41, Act2_2 = 42, Act2_3 = 43, Act2_4 = 44, Act2_5 = 45, Act2_6 = 46,
+        // 第三幕·天空巨人（沿用原天空巨人的数值，旧存档仍可读取）
+        Act3_1 = 21, Act3_2 = 22, Act3_3 = 23, Act3_4 = 24, Act3_5 = 25, Act3_6 = 26, Act3_7 = 27, Act3_8 = 28,
         Ending = 3,
         Complete = 4
     }
@@ -26,10 +29,12 @@ namespace Silence
         public static readonly List<char> Letters = new List<char>();
         /// <summary>已经拾取过的石板编号（如 "1:0" = 第一幕第 1 块），避免同一块石板被重复生成/重复计数。</summary>
         public static readonly HashSet<string> CollectedTablets = new HashSet<string>();
-        const string Act1Letters = "TWHAC";
-        const string Act2Letters = "EUXGSIOU";
+        public const string Act1Letters = "TWHAC";
+        public const string Act2Letters = "DFARIT";
+        public const string Act3Letters = "EUXGSIOU";
         public static bool WordSolved1;
         public static bool WordSolved2;
+        public static bool WordSolved3;
 
         public static int PerceptionDeaths;
         public static float PlaySeconds;
@@ -44,12 +49,25 @@ namespace Silence
             get
             {
                 int v = (int)Stage;
-                if (v >= 21 && v <= 28) return 2;
+                if (v >= 41 && v <= 46) return 2;
+                if (v >= 21 && v <= 28) return 3;
                 return 1;
             }
         }
 
-        public static string TargetWord { get { return Act == 2 ? "EXIGUOUS" : "WATCH"; } }
+        public static string StageLettersFor(int act)
+        {
+            return act == 2 ? Act2Letters : (act == 3 ? Act3Letters : Act1Letters);
+        }
+
+        public static string TargetWord
+        {
+            get
+            {
+                int a = Act;
+                return a == 2 ? "ADRIFT" : (a == 3 ? "EXIGUOUS" : "WATCH");
+            }
+        }
 
         public static void ResetAll()
         {
@@ -60,6 +78,7 @@ namespace Silence
             CollectedTablets.Clear();
             WordSolved1 = false;
             WordSolved2 = false;
+            WordSolved3 = false;
             PerceptionDeaths = 0;
             PlaySeconds = 0f;
             Hp = 100f;
@@ -143,8 +162,8 @@ namespace Silence
         {
             CollectedTablets.Clear();
             if (string.IsNullOrEmpty(letters)) return;
-            string stageLetters = Act == 2 ? Act2Letters : Act1Letters;
             int act = Act;
+            string stageLetters = StageLettersFor(act);
             for (int i = 0; i < letters.Length; i++)
             {
                 char c = letters[i];
@@ -163,8 +182,8 @@ namespace Silence
         public static void RebuildLettersFromTablets()
         {
             Letters.Clear();
-            string stageLetters = Act == 2 ? Act2Letters : Act1Letters;
             int act = Act;
+            string stageLetters = StageLettersFor(act);
             for (int k = 0; k < stageLetters.Length; k++)
                 if (CollectedTablets.Contains(TabletKey(act, k))) Letters.Add(stageLetters[k]);
         }

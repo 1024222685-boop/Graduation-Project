@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: CS8X4C/4VylPgRAeKZ2OQUvBi2mE/DsyaNNHHVBqFfPJ+QmsnDTuI3k=
+guid: Xi5O4Xz/Bi1eZuyUa2UERmWXU1Kw5+u/6DHor+ZsiBZCtdYPSvZBj5U=
 ModelImporter:
   serializedVersion: 22361
   internalIDToNameTable: []
@@ -24,7 +24,7 @@ ModelImporter:
     animationDoRetargetingWarnings: 0
     importAnimatedCustomProperties: 0
     importConstraints: 0
-    animationCompression: 3
+    animationCompression: 1
     aCLCompressionLevel: 3
     aCLCurvePrecision: 0.01
     aCLFastSampleMode: 1
@@ -45,16 +45,16 @@ ModelImporter:
     lODScreenPercentages: []
     globalScale: 1
     meshCompression: 0
-    totalVerticesCount: 5241
-    totalTrianglesCount: 8516
+    totalVerticesCount: 13011
+    totalTrianglesCount: 15482
     addColliders: 0
     useSRGBMaterialColor: 1
     sortHierarchyByName: 1
     importPhysicalCameras: 1
     importVisibility: 1
-    importBlendShapes: 0
-    importCameras: 0
-    importLights: 0
+    importBlendShapes: 1
+    importCameras: 1
+    importLights: 1
     nodeNameCollisionStrategy: 1
     fileIdsGeneration: 2
     swapUVChannels: 0
@@ -93,8 +93,44 @@ ModelImporter:
       transformScaleState: 0
       isPossibleOverflow: 0
     virtualGeometryPlatformSettings: []
-    selectedVGMeshes: []
-    supportVGMeshes: []
+    selectedVGMeshes:
+    - index: 0
+      meshName: atomic-age-car_body
+      meshGeometryBuffer: 0
+    - index: 1
+      meshName: atomic-age-car_wheel_fl
+      meshGeometryBuffer: 0
+    - index: 2
+      meshName: atomic-age-car_wheel_fr
+      meshGeometryBuffer: 0
+    - index: 3
+      meshName: atomic-age-car_wheel_rl
+      meshGeometryBuffer: 0
+    - index: 4
+      meshName: atomic-age-car_wheel_rr
+      meshGeometryBuffer: 0
+    - index: 5
+      meshName: atomic-age-car_windows
+      meshGeometryBuffer: 0
+    supportVGMeshes:
+    - index: 0
+      meshName: atomic-age-car_body
+      meshGeometryBuffer: 0
+    - index: 1
+      meshName: atomic-age-car_wheel_fl
+      meshGeometryBuffer: 0
+    - index: 2
+      meshName: atomic-age-car_wheel_fr
+      meshGeometryBuffer: 0
+    - index: 3
+      meshName: atomic-age-car_wheel_rl
+      meshGeometryBuffer: 0
+    - index: 4
+      meshName: atomic-age-car_wheel_rr
+      meshGeometryBuffer: 0
+    - index: 5
+      meshName: atomic-age-car_windows
+      meshGeometryBuffer: 0
   tangentSpace:
     normalSmoothAngle: 60
     normalImportMode: 0
@@ -104,7 +140,7 @@ ModelImporter:
     blendShapeNormalImportMode: 1
     normalSmoothingSource: 0
   referencedClips: []
-  importAnimation: 0
+  importAnimation: 1
   overrideDefaultPose: 0
   humanDescription:
     serializedVersion: 3
@@ -128,7 +164,7 @@ ModelImporter:
     skeletonHasParents: 1
   lastHumanDescriptionAvatarSource: {instanceID: 0}
   autoGenerateAvatarMappingIfUnspecified: 1
-  animationType: 1
+  animationType: 2
   humanoidOversampling: 1
   avatarSetup: 0
   addHumanoidExtraRootOnlyWhenUsingAvatar: 1

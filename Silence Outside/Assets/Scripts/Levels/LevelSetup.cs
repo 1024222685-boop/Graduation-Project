@@ -16,8 +16,10 @@ namespace Silence
         {
             if (act == 1)
                 HUD.I.StartCoroutine(HUD.I.TitleCard("第 一 幕", "地 面 巨 人", "五块石板 · 一个词", 2.2f));
+            else if (act == 2)
+                HUD.I.StartCoroutine(HUD.I.TitleCard("第 二 幕", "海 之 巨 人", "六块石板 · 一个词", 2.2f));
             else
-                HUD.I.StartCoroutine(HUD.I.TitleCard("第 二 幕", "天 空 巨 人", "八块石板 · 一个词", 2.2f));
+                HUD.I.StartCoroutine(HUD.I.TitleCard("第 三 幕", "天 空 巨 人", "八块石板 · 一个词", 2.2f));
         }
     }
 }

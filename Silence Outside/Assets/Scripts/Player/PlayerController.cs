@@ -275,8 +275,8 @@ namespace Silence
                 {
                     _wasGrounded = true;
                     _airPeak = transform.position.y;
-                    // 天空巨人里所有坠落都由 AbyssGuard 交给"坠出体外"流程处理，不在这里按重落地结算
-                    if (GameDirector.I != null && !GameDirector.I.SkyGiant) GameDirector.I.OnHeavyFall();
+                    // 天空巨人 / 海之巨人的坠落都交给 AbyssGuard 的专属流程处理，不在这里按重落地结算
+                    if (GameDirector.I != null && !GameDirector.I.SkyGiant && !GameDirector.I.SeaGiant) GameDirector.I.OnHeavyFall();
                     return;
                 }
                 _wasGrounded = true;

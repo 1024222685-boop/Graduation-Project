@@ -98,7 +98,7 @@ namespace Silence
             car.transform.localPosition = new Vector3(14.6f, 0.14f, 12.4f);
             car.transform.localRotation = Quaternion.Euler(0f, 2f, 0f);
             s.Car = car.transform;
-            s.CarSeat = Prim.Group(car.transform, "CarSeat", new Vector3(-0.42f, 1.15f, -0.34f)).transform;
+            s.CarSeat = Prim.Group(car.transform, "CarSeat", new Vector3(-0.38f, 0.92f, -0.28f)).transform;
 
             // 清晨的光：暖白太阳从镜头后方偏东照过来，正面打亮洋房
             Env.SkyDome(t, new Color(0.20f, 0.46f, 0.86f), new Color(0.80f, 0.90f, 0.97f));
@@ -841,7 +841,297 @@ namespace Silence
 
         // ---------------- 车 ----------------
 
+        /// <summary>免费 CC0 复古未来主义车模（grab3d.com · Atomic Age Car）：原子时代泡泡座舱、尾鳍与火箭尾灯。</summary>
         static GameObject BuildCar(Transform t)
+        {
+            GameObject car = new GameObject("Car");
+            car.transform.SetParent(t, false);
+
+            GameObject prefab = Resources.Load<GameObject>("Cars/AtomicAgeCar/atomic-age-car");
+            GameObject model = null;
+            if (prefab != null)
+            {
+                GameObject visual = new GameObject("CarVisual");
+                visual.transform.SetParent(car.transform, false);
+                model = Object.Instantiate(prefab, visual.transform, false);
+                model.name = "AtomicAgeCarModel";
+                model.transform.localPosition = Vector3.zero;
+                model.transform.localRotation = Quaternion.identity;
+                model.transform.localScale = Vector3.one;
+                Prim.StripColliders(model);
+                NormalizeCarVisual(visual);
+                ApplyRetroCarMaterials(model);
+
+                // 车头灯：暖白光束（清晨微光）
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    GameObject hl = new GameObject("Headlight");
+                    hl.transform.SetParent(car.transform, false);
+                    hl.transform.localPosition = new Vector3(s * 0.58f, 0.70f, 2.02f);
+                    hl.transform.localRotation = Quaternion.Euler(2f, s * -2f, 0f);
+                    Light l = hl.AddComponent<Light>();
+                    l.type = LightType.Spot;
+                    l.color = new Color(1f, 0.93f, 0.80f);
+                    l.range = 22f;
+                    l.spotAngle = 38f;
+                    l.intensity = 0.35f;
+                    l.shadows = LightShadows.None;
+                }
+                // 车尾火箭喷口的红色微光
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    GameObject tail = new GameObject("TailLight");
+                    tail.transform.SetParent(car.transform, false);
+                    tail.transform.localPosition = new Vector3(s * 0.36f, 0.72f, -2.12f);
+                    Light l = tail.AddComponent<Light>();
+                    l.type = LightType.Point;
+                    l.color = new Color(1f, 0.28f, 0.18f);
+                    l.range = 2.4f;
+                    l.intensity = 0.8f;
+                    l.shadows = LightShadows.None;
+                }
+            }
+            else
+            {
+                // 兜底：模型缺失时游戏仍能正常进行
+                Material paint = Pal.CarPaint;
+                Prim.Box(car.transform, new Vector3(0f, 0.62f, 0f), new Vector3(1.9f, 0.54f, 4.4f), paint, "Body");
+                Prim.Box(car.transform, new Vector3(0f, 1.05f, -0.3f), new Vector3(1.6f, 0.5f, 1.8f), Pal.CarGlass, "Cabin");
+                for (int i = 0; i < 4; i++)
+                {
+                    float x = i % 2 == 0 ? -0.86f : 0.86f;
+                    float z = i < 2 ? 1.34f : -1.16f;
+                    GameObject wheel = Prim.Cyl(car.transform, new Vector3(x, 0.33f, z), 0.33f, 0.22f, Pal.BlackMatte);
+                    wheel.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                    Prim.NoCollider(wheel);
+                }
+            }
+
+            // 车内的詹姆斯：直接用主角的写实模型摆成坐姿驾驶，替换掉原来粗糙的方块剪影
+            GameObject drv = CarDriverBuilder.Build(car.transform, new Vector3(-0.38f, -0.10f, -0.28f));
+
+            // 仪表微光与读数（为结局留的伏笔）
+            GameObject readout = new GameObject("SeedReadout");
+            readout.transform.SetParent(car.transform, false);
+            readout.transform.localPosition = new Vector3(0f, 0.98f, 0.36f);
+            readout.transform.localRotation = Quaternion.Euler(2f, 180f, 0f);
+            TextMesh tm = readout.AddComponent<TextMesh>();
+            tm.text = "SIM // SEED 0041";
+            tm.fontSize = 44;
+            tm.characterSize = 0.0055f;
+            tm.anchor = TextAnchor.MiddleCenter;
+            tm.alignment = TextAlignment.Center;
+            tm.color = new Color(0.55f, 0.92f, 1f, 0.85f);
+            Prim.Glow(car.transform, new Vector3(0f, 0.975f, 0.32f), new Vector2(0.42f, 0.06f), Quaternion.Euler(0f, 180f, 0f), Pal.GlowCyan);
+
+            BoxCollider bc = car.AddComponent<BoxCollider>();
+            bc.center = new Vector3(0f, 0.72f, -0.05f);
+            bc.size = new Vector3(1.9f, 1.44f, 4.45f);
+            return car;
+        }
+
+        /// <summary>
+        /// 把 FBX 车模摆正：车长沿 Z、车顶朝上、车轮在下方、车头朝 +Z，并缩放到约 4.4m 车长，
+        /// 最后让轮胎底面正好落在 y=0、车身中心对齐原点。自动尝试候选朝向并依据车轮位置选优。
+        /// </summary>
+        static void NormalizeCarVisual(GameObject visual)
+        {
+            Transform car = visual.transform.parent;
+            Quaternion[] baseRots = new Quaternion[]
+            {
+                Quaternion.identity,
+                Quaternion.Euler(90f, 0f, 0f),
+                Quaternion.Euler(-90f, 0f, 0f),
+                Quaternion.Euler(180f, 0f, 0f),
+                Quaternion.Euler(0f, 0f, 90f),
+                Quaternion.Euler(0f, 0f, -90f)
+            };
+            Quaternion[] cands = new Quaternion[baseRots.Length * 2];
+            for (int i = 0; i < baseRots.Length; i++)
+            {
+                cands[i * 2] = baseRots[i];
+                cands[i * 2 + 1] = Quaternion.Euler(0f, 180f, 0f) * baseRots[i];
+            }
+
+            Quaternion best = Quaternion.identity;
+            float bestScore = -1e9f;
+            for (int ci = 0; ci < cands.Length; ci++)
+            {
+                visual.transform.localRotation = cands[ci];
+                Bounds b = CarBoundsIn(car, visual);
+                if (b.size.y < 0.05f || b.size.x < 0.05f || b.size.z < 0.05f) continue;
+                float score = 0f;
+                // 车身长度必须沿 Z，且明显比宽和高长
+                if (b.size.z < b.size.x * 1.5f || b.size.z < b.size.y * 1.5f) score -= 100f;
+                Vector3 front, rear; bool hasF, hasR;
+                WheelCenters(car, visual, out front, out rear, out hasF, out hasR);
+                if (hasF && hasR)
+                {
+                    float wheelY = (front.y + rear.y) * 0.5f;
+                    // 车轮中心应在车身底部附近（约总高的 23%），四轮的高度差要小
+                    float hRatio = (wheelY - b.min.y) / b.size.y;
+                    score -= Mathf.Abs(hRatio - 0.23f) * 40f;
+                    score -= Mathf.Abs(front.y - rear.y) / b.size.y * 20f;
+                    // 车头（fl/fr 前轮）在 +Z 方向
+                    score += front.z > rear.z ? 12f : -12f;
+                }
+                else
+                {
+                    // 没找到轮子名字时，优先选高度最小的摆法
+                    score -= b.size.y * 2f;
+                }
+                // 车高应明显小于车长
+                if (b.size.y > b.size.x * 0.95f) score -= 6f;
+                if (score > bestScore) { bestScore = score; best = cands[ci]; }
+            }
+            visual.transform.localRotation = best;
+
+            // 缩放到真实车长 4.4m
+            Bounds nb = CarBoundsIn(car, visual);
+            if (nb.size.z > 0.05f)
+            {
+                float sc = 4.40f / nb.size.z;
+                if (Mathf.Abs(sc - 1f) > 0.02f) visual.transform.localScale = Vector3.one * sc;
+            }
+            // 让底面贴地、水平中心对准原点
+            Bounds fb = CarBoundsIn(car, visual);
+            visual.transform.localPosition -= new Vector3(fb.center.x, fb.min.y, fb.center.z);
+        }
+
+        static Bounds CarBoundsIn(Transform space, GameObject visual)
+        {
+            Bounds total = new Bounds();
+            bool has = false;
+            Renderer[] rs = visual.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < rs.Length; i++)
+            {
+                Renderer r = rs[i];
+                if (r == null || !r.gameObject.activeInHierarchy || !r.enabled) continue;
+                Bounds rb = r.bounds;
+                Vector3 c = rb.center, e = rb.extents;
+                for (int k = 0; k < 8; k++)
+                {
+                    Vector3 corner = c + new Vector3((k & 1) == 0 ? -e.x : e.x, (k & 2) == 0 ? -e.y : e.y, (k & 4) == 0 ? -e.z : e.z);
+                    Vector3 p = space.InverseTransformPoint(corner);
+                    if (!has) { total = new Bounds(p, Vector3.zero); has = true; }
+                    else total.Encapsulate(p);
+                }
+            }
+            return total;
+        }
+
+        static void WheelCenters(Transform space, GameObject visual, out Vector3 front, out Vector3 rear, out bool hasF, out bool hasR)
+        {
+            front = rear = Vector3.zero;
+            int nf = 0, nr = 0;
+            Transform[] ts = visual.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < ts.Length; i++)
+            {
+                string n = ts[i].name.ToLowerInvariant();
+                if (!n.Contains("wheel")) continue;
+                Vector3 p = space.InverseTransformPoint(ts[i].position);
+                if (n.Contains("_fl") || n.Contains("_fr") || n.Contains("front"))
+                {
+                    front += p; nf++;
+                }
+                else if (n.Contains("_rl") || n.Contains("_rr") || n.Contains("rear"))
+                {
+                    rear += p; nr++;
+                }
+            }
+            hasF = nf > 0;
+            hasR = nr > 0;
+            if (hasF) front /= nf;
+            if (hasR) rear /= nr;
+        }
+
+        static void ApplyRetroCarMaterials(GameObject model)
+        {
+            Texture2D baseCol = Resources.Load<Texture2D>("Cars/AtomicAgeCar/body_basecolor");
+            Texture2D bodyNrm = Resources.Load<Texture2D>("Cars/AtomicAgeCar/body_normal");
+            Texture2D bodyMetal = Resources.Load<Texture2D>("Cars/AtomicAgeCar/body_metal");
+            Texture2D tireCol = Resources.Load<Texture2D>("Cars/AtomicAgeCar/tire_color");
+            Texture2D tireNrm = Resources.Load<Texture2D>("Cars/AtomicAgeCar/tire_normal");
+
+            Material body = RetroCarLit(baseCol, bodyNrm, bodyMetal, 0.55f);
+            Material tire = RetroCarLit(tireCol, tireNrm, null, 0.22f);
+            Material chrome = RetroCarLit(null, null, null, 0.86f);
+            if (chrome.HasProperty("_Color")) chrome.SetColor("_Color", new Color(0.78f, 0.80f, 0.84f));
+            if (chrome.HasProperty("_Metallic")) chrome.SetFloat("_Metallic", 1f);
+            Material cream = RetroCarLit(null, null, null, 0.58f);
+            if (cream.HasProperty("_Color")) cream.SetColor("_Color", new Color(0.86f, 0.82f, 0.72f));
+            if (cream.HasProperty("_Metallic")) cream.SetFloat("_Metallic", 0.15f);
+            Material charcoal = RetroCarLit(null, null, null, 0.42f);
+            if (charcoal.HasProperty("_Color")) charcoal.SetColor("_Color", new Color(0.09f, 0.09f, 0.10f));
+            if (charcoal.HasProperty("_Metallic")) charcoal.SetFloat("_Metallic", 0.35f);
+            Material glass = RetroCarGlass();
+
+            Renderer[] rs = model.GetComponentsInChildren<Renderer>(true);
+            for (int r = 0; r < rs.Length; r++)
+            {
+                Renderer rend = rs[r];
+                if (rend == null || !rend.gameObject.activeInHierarchy) continue;
+                Material[] src = rend.sharedMaterials;
+                Material[] dst = new Material[src.Length];
+                for (int i = 0; i < src.Length; i++)
+                {
+                    string n = src[i] != null ? src[i].name.ToLowerInvariant() : "";
+                    if (n.Contains("window") || n.Contains("glass")) dst[i] = glass;
+                    else if (n.Contains("tire")) dst[i] = tire;
+                    else if (n.Contains("rim") || n.Contains("hubcap")) dst[i] = chrome;
+                    else if (n.Contains("white")) dst[i] = cream;
+                    else if (n.Contains("body")) dst[i] = body;
+                    else dst[i] = charcoal;
+                }
+                rend.sharedMaterials = dst;
+                rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                rend.receiveShadows = true;
+            }
+        }
+
+        static Material RetroCarLit(Texture2D color, Texture2D normal, Texture2D metal, float gloss)
+        {
+            Shader sh = Shader.Find("Standard");
+            if (sh == null) sh = Shader.Find("Legacy Shaders/Diffuse");
+            Material m = new Material(sh);
+            if (color != null) m.mainTexture = color;
+            if (normal != null)
+            {
+                m.SetTexture("_BumpMap", normal);
+                m.EnableKeyword("_NORMALMAP");
+                m.SetFloat("_BumpScale", 0.85f);
+            }
+            if (metal != null)
+            {
+                m.SetTexture("_MetallicGlossMap", metal);
+                m.EnableKeyword("_METALLICGLOSSMAP");
+                if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 1f);
+                if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", 1f);
+            }
+            else if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", gloss);
+            return m;
+        }
+
+        static Material RetroCarGlass()
+        {
+            Shader sh = Shader.Find("Standard");
+            if (sh == null) sh = Shader.Find("Legacy Shaders/Transparent/Diffuse");
+            Material m = new Material(sh);
+            if (m.HasProperty("_Mode")) m.SetFloat("_Mode", 3f);
+            if (m.HasProperty("_SrcBlend")) m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (m.HasProperty("_DstBlend")) m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (m.HasProperty("_ZWrite")) m.SetInt("_ZWrite", 0);
+            m.DisableKeyword("_ALPHATEST_ON");
+            m.EnableKeyword("_ALPHABLEND_ON");
+            m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            m.renderQueue = 3000;
+            m.color = new Color(0.42f, 0.52f, 0.58f, 0.34f);
+            if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", 0.93f);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0.1f);
+            return m;
+        }
+
+        static GameObject BuildCarLegacy(Transform t)
         {
             GameObject car = new GameObject("Car");
             car.transform.SetParent(t, false);

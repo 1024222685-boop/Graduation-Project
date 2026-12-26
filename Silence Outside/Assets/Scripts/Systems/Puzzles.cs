@@ -692,7 +692,7 @@ namespace Silence
         {
             if (Motes == null) return;
             if (Motes.gameObject.activeSelf != on) Motes.gameObject.SetActive(on);
-            if (on) Motes.Speed = strong ? 17f : 9f;
+            if (on) Motes.Speed = strong ? 24f : 12f;
         }
 
         void Update()

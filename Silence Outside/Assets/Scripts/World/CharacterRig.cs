@@ -16,6 +16,8 @@ namespace Silence
         public Transform HeadBone { get; private set; }
         public bool Talking;
         public bool AutoIdle;
+        /// <summary>贴地补偿：把脚底再向下压一点，抵消 CharacterController 胶囊体离地的微小间隙。</summary>
+        public float GroundBias = 0f;
         public bool Ready { get; private set; }
 
         const string IdleKey = "idle";
@@ -26,6 +28,7 @@ namespace Silence
         const string JumpKey = "jump";
         const string FallKey = "fall";
         const string CrouchWalkKey = "crouchwalk";
+        const string DriveKey = "drive";
 
         Transform _fit;
         Transform _model;
@@ -40,16 +43,16 @@ namespace Silence
         Animation _anim;
         string _state = "";
 
-        public static RocketboxRig Attach(Transform parent, string modelPath, string modelFolder, string texPrefix, string animPrefix, float targetHeight, bool withAirClips = false)
+        public static RocketboxRig Attach(Transform parent, string modelPath, string modelFolder, string texPrefix, string animPrefix, float targetHeight, bool withAirClips = false, bool groundAlign = true)
         {
             GameObject go = new GameObject("Character");
             go.transform.SetParent(parent, false);
             RocketboxRig rig = go.AddComponent<RocketboxRig>();
-            rig.Build(modelPath, modelFolder, texPrefix, animPrefix, targetHeight, withAirClips);
+            rig.Build(modelPath, modelFolder, texPrefix, animPrefix, targetHeight, withAirClips, groundAlign);
             return rig;
         }
 
-        public void Build(string modelPath, string modelFolder, string texPrefix, string animPrefix, float targetHeight, bool withAirClips = false)
+        public void Build(string modelPath, string modelFolder, string texPrefix, string animPrefix, float targetHeight, bool withAirClips = false, bool groundAlign = true)
         {
             GameObject prefab = Resources.Load<GameObject>(modelPath);
             if (prefab == null)
@@ -100,7 +103,7 @@ namespace Silence
                 _rootRestRot = _rootBone.localRotation;
             }
 
-            SetupAnimation(instance, animPrefix, withAirClips);
+            SetupAnimation(instance, animPrefix, withAirClips, groundAlign);
         }
 
         // ---------------- 外观 / 材质 ----------------
@@ -317,7 +320,7 @@ namespace Silence
 
         // ---------------- 动作 ----------------
 
-        void SetupAnimation(GameObject instance, string animPrefix, bool withAirClips)
+        void SetupAnimation(GameObject instance, string animPrefix, bool withAirClips, bool groundAlign)
         {
             _anim = instance.AddComponent<Animation>();
             _anim.playAutomatically = false;
@@ -351,50 +354,91 @@ namespace Silence
                         BuildCrouchWalkClip(instance);
                     }
                 }
-                // 按待机站姿的真实脚底位置把模型贴到地面，避免角色浮空
-                _anim.GetClip(IdleKey).SampleAnimation(instance, 0.4f);
-                GroundModel(instance);
+                _dynamicGround = groundAlign;
+                _feetRenderers = instance.GetComponentsInChildren<Renderer>(true);
+                if (groundAlign)
+                {
+                    // 分别采样各个动作的真实脚底高度，逐状态把角色贴紧地面（不浮空也不陷入）
+                    _anim.GetClip(IdleKey).SampleAnimation(instance, 0.4f);
+                    ComputeGroundOffsets(instance);
+                    _anim.GetClip(IdleKey).SampleAnimation(instance, 0.4f);
+                }
                 _anim.Play(IdleKey);
                 _state = IdleKey;
             }
         }
 
-        /// <summary>用待机姿态烘焙后的蒙皮网格计算脚底最低点，把模型下压到地面高度。</summary>
-        void GroundModel(GameObject instance)
+        readonly Dictionary<string, float> _clipGroundOffsets = new Dictionary<string, float>();
+        float _groundOffset, _targetGroundOffset;
+        bool _dynamicGround;
+        Renderer[] _feetRenderers;
+        Mesh _bakeMesh;
+        readonly List<Vector3> _bakeVerts = new List<Vector3>(16384);
+
+        /// <summary>
+        /// 逐个动作采样蒙皮网格，记录每个动作的最低脚底相对根骨原点的高度差。
+        /// 运行时按当前动作平滑应用偏移，让站立、行走、奔跑、蹲伏、蹲行都贴住地面且不会陷进去。
+        /// </summary>
+        void ComputeGroundOffsets(GameObject instance)
         {
-            float minY = float.MaxValue;
-            Renderer[] rs = instance.GetComponentsInChildren<Renderer>(true);
-            for (int i = 0; i < rs.Length; i++)
+            _clipGroundOffsets.Clear();
+            string[] keys = { IdleKey, WalkKey, RunKey, CrouchKey, TalkKey, CrouchWalkKey };
+            for (int i = 0; i < keys.Length; i++)
             {
-                Renderer r = rs[i];
+                string key = keys[i];
+                AnimationClip clip = _anim.GetClip(key);
+                if (clip == null || clip.length <= 0.01f) continue;
+                int frames = Mathf.Clamp(Mathf.CeilToInt(clip.length * 8f), 6, 14);
+                float minRel = float.MaxValue;
+                for (int f = 0; f < frames; f++)
+                {
+                    float t = clip.length * f / frames;
+                    clip.SampleAnimation(instance, t);
+                    float my = MinSkinnedY(instance);
+                    if (my < 1e8f)
+                    {
+                        float rel = my - transform.position.y;
+                        if (rel < minRel) minRel = rel;
+                    }
+                }
+                if (minRel < 1e8f) _clipGroundOffsets[key] = -minRel;
+            }
+            if (!_clipGroundOffsets.ContainsKey(IdleKey)) _clipGroundOffsets[IdleKey] = 0f;
+            float idle = _clipGroundOffsets[IdleKey];
+            if (!_clipGroundOffsets.ContainsKey(TalkKey)) _clipGroundOffsets[TalkKey] = idle;
+            _clipGroundOffsets[JumpKey] = idle;
+            _clipGroundOffsets[FallKey] = idle;
+            _groundOffset = _targetGroundOffset = idle;
+        }
+
+        float MinSkinnedY(GameObject instance)
+        {
+            if (_feetRenderers == null) _feetRenderers = instance.GetComponentsInChildren<Renderer>(true);
+            if (_bakeMesh == null) { _bakeMesh = new Mesh(); _bakeMesh.MarkDynamic(); }
+            float minY = float.MaxValue;
+            for (int i = 0; i < _feetRenderers.Length; i++)
+            {
+                Renderer r = _feetRenderers[i];
                 if (r == null || !r.gameObject.activeInHierarchy || !r.enabled) continue;
                 SkinnedMeshRenderer smr = r as SkinnedMeshRenderer;
                 if (smr != null && smr.sharedMesh != null)
                 {
-                    Mesh baked = new Mesh();
-                    smr.BakeMesh(baked);
-                    Vector3[] vs = baked.vertices;
+                    smr.BakeMesh(_bakeMesh);
+                    _bakeVerts.Clear();
+                    _bakeMesh.GetVertices(_bakeVerts);
                     Matrix4x4 m = smr.transform.localToWorldMatrix;
-                    for (int v = 0; v < vs.Length; v++)
+                    for (int v = 0; v < _bakeVerts.Count; v++)
                     {
-                        float wy = m.MultiplyPoint3x4(vs[v]).y;
+                        float wy = m.MultiplyPoint3x4(_bakeVerts[v]).y;
                         if (wy < minY) minY = wy;
                     }
-                    Destroy(baked);
                 }
                 else if (r.bounds.size.y > 0.01f)
                 {
                     if (r.bounds.min.y < minY) minY = r.bounds.min.y;
                 }
             }
-            if (minY > 1e8f) return;
-            float feetOffset = minY - transform.position.y;
-            // 只下压浮空的高度；若已经贴地或略微插地则不动
-            if (feetOffset > 0.003f)
-            {
-                instance.transform.localPosition += new Vector3(0f, -feetOffset / Mathf.Max(0.0001f, _baseScale), 0f);
-                _modelRestPos = instance.transform.localPosition;
-            }
+            return minY;
         }
 
         bool AddClip(string file, string key)
@@ -526,16 +570,17 @@ namespace Silence
             clip.legacy = true;
             clip.frameRate = 30f;
             BakePoseClip(clip, CrouchWalkLen, CrouchWalkPose);
-            // 根骨：保持蹲低高度并加一点步伐起伏；骨盆沿用蹲姿位置
+            // 根骨：保持蹲低高度，迈步时略微下沉抵消抬脚，让脚尽量贴住地面
             SetPositionCurves(clip, rootPath, delegate(float t)
             {
                 float a = (t / CrouchWalkLen) * Mathf.PI * 2f;
-                return crouchRoot + new Vector3(0f, 0.012f * (0.5f - 0.5f * Mathf.Cos(a * 2f)), 0f);
+                float sink = 0.015f + 0.035f * Mathf.Abs(Mathf.Sin(a));
+                return crouchRoot + new Vector3(0f, -sink, 0f);
             }, CrouchWalkLen);
             SetPositionCurves(clip, pelvisPath, delegate(float t)
             {
                 float a = (t / CrouchWalkLen) * Mathf.PI * 2f;
-                return crouchPelvis + new Vector3(0f, 0.006f * Mathf.Sin(a * 2f), 0f);
+                return crouchPelvis + new Vector3(0f, -0.008f * Mathf.Abs(Mathf.Sin(a)), 0f);
             }, CrouchWalkLen);
             clip.wrapMode = WrapMode.Loop;
             _anim.AddClip(clip, CrouchWalkKey);
@@ -575,35 +620,36 @@ namespace Silence
             switch (pb.bone.name)
             {
                 case "Bip01 Pelvis":
-                    return new Vector3(1.5f * s2, 4.5f * s, 1.5f * c);
+                    return new Vector3(1.2f * s2, 4f * s, 1.2f * c);
                 case "Bip01 Spine":
-                    return new Vector3(2f + 1.5f * s2, -2.5f * s, 0f);
+                    return new Vector3(1.5f + 1.2f * s2, -2f * s, 0f);
                 case "Bip01 Spine1":
-                    return new Vector3(1f * s2, 1.5f * s, 0f);
+                    return new Vector3(0.8f * s2, 1.2f * s, 0f);
                 case "Bip01 Spine2":
-                    return new Vector3(1f * s2, 0f, 0f);
+                    return new Vector3(0.8f * s2, 0f, 0f);
                 case "Bip01 Head":
-                    return new Vector3(-1.5f * s2, 1.5f * s, 0f);
+                    return new Vector3(-1.2f * s2, 1.2f * s, 0f);
                 case "Bip01 L UpperArm":
-                    return new Vector3(14f * s, 0f, 0f);
+                    return new Vector3(10f * s, 0f, 0f);
                 case "Bip01 R UpperArm":
-                    return new Vector3(-14f * s, 0f, 0f);
+                    return new Vector3(-10f * s, 0f, 0f);
                 case "Bip01 L Forearm":
-                    return new Vector3(-5f + 5f * s, 0f, 0f);
+                    return new Vector3(-4f + 4f * s, 0f, 0f);
                 case "Bip01 R Forearm":
-                    return new Vector3(-5f - 5f * s, 0f, 0f);
+                    return new Vector3(-4f - 4f * s, 0f, 0f);
                 case "Bip01 L Thigh":
-                    return new Vector3(-20f * s, 0f, 0f);
+                    return new Vector3(-9f * s, 0f, 0f);
                 case "Bip01 R Thigh":
-                    return new Vector3(20f * s, 0f, 0f);
+                    return new Vector3(9f * s, 0f, 0f);
+                // 支撑腿保持原蹲姿角度，只有摆动腿稍微屈膝抬脚，避免双脚同时离地
                 case "Bip01 L Calf":
-                    return new Vector3(12f + 14f * Mathf.Max(0f, s), 0f, 0f);
+                    return new Vector3(10f * Mathf.Max(0f, s), 0f, 0f);
                 case "Bip01 R Calf":
-                    return new Vector3(12f + 14f * Mathf.Max(0f, -s), 0f, 0f);
+                    return new Vector3(10f * Mathf.Max(0f, -s), 0f, 0f);
                 case "Bip01 L Foot":
-                    return new Vector3(-7f * s, 0f, 0f);
+                    return new Vector3(-5f * s, 0f, 0f);
                 case "Bip01 R Foot":
-                    return new Vector3(7f * s, 0f, 0f);
+                    return new Vector3(5f * s, 0f, 0f);
             }
             return Vector3.zero;
         }
@@ -806,6 +852,77 @@ namespace Silence
             return Vector3.zero;
         }
 
+        // ---------------- 车内坐姿：让写实角色坐在驾驶位 ----------------
+
+        /// <summary>把角色摆成坐姿驾驶循环：臀腿前屈、小腿垂下、双臂前伸扶方向盘，并保持轻微呼吸。</summary>
+        public void SetSeatedDrivingPose()
+        {
+            if (_anim == null || _model == null) return;
+            AnimationClip idle = _anim.GetClip(IdleKey);
+            if (idle != null) idle.SampleAnimation(_model.gameObject, 0.4f);
+            CapturePoseBones();
+            if (_poseBones.Count == 0) return;
+
+            AnimationClip clip = new AnimationClip();
+            clip.name = "SeatedDrive";
+            clip.legacy = true;
+            clip.frameRate = 30f;
+            BakePoseClip(clip, 1.2f, DrivePose);
+            clip.wrapMode = WrapMode.Loop;
+            _anim.AddClip(clip, DriveKey);
+            AnimationState st = _anim[DriveKey];
+            if (st != null)
+            {
+                st.wrapMode = WrapMode.Loop;
+                st.layer = 0;
+                st.blendMode = AnimationBlendMode.Blend;
+            }
+            _anim.Play(DriveKey);
+            _state = DriveKey;
+        }
+
+        static Vector3 DrivePose(PoseBone pb, float t)
+        {
+            float a = t / 1.2f * Mathf.PI * 2f;
+            float breath = Mathf.Sin(a);
+            switch (pb.bone.name)
+            {
+                case "Bip01 Pelvis":
+                    return new Vector3(5f, 0f, 0f);
+                case "Bip01 Spine":
+                    return new Vector3(6f + 0.8f * breath, 0f, 0f);
+                case "Bip01 Spine1":
+                    return new Vector3(3f + 0.6f * breath, 0f, 0f);
+                case "Bip01 Spine2":
+                    return new Vector3(1f, 0f, 0f);
+                case "Bip01 Neck":
+                    return new Vector3(-3f, 0f, 0f);
+                case "Bip01 Head":
+                    return new Vector3(-2f + 0.8f * Mathf.Sin(a + 0.5f), 1.5f * Mathf.Sin(a * 0.5f + 0.4f), 0f);
+                case "Bip01 L Thigh":
+                case "Bip01 R Thigh":
+                    return new Vector3(-86f, 0f, pb.side * 5f);
+                case "Bip01 L Calf":
+                    return new Vector3(124f, 0f, 0f);
+                case "Bip01 R Calf":
+                    return new Vector3(120f, 0f, 0f);
+                case "Bip01 L Foot":
+                    return new Vector3(-8f, 0f, 0f);
+                case "Bip01 R Foot":
+                    return new Vector3(-4f, 0f, 0f);
+                case "Bip01 L UpperArm":
+                case "Bip01 R UpperArm":
+                    return new Vector3(-48f, 0f, -pb.side * 7f);
+                case "Bip01 L Forearm":
+                case "Bip01 R Forearm":
+                    return new Vector3(-52f, 0f, 0f);
+                case "Bip01 L Hand":
+                case "Bip01 R Hand":
+                    return new Vector3(-8f, 0f, 0f);
+            }
+            return Vector3.zero;
+        }
+
         void Update()
         {
             if (!Ready || !AutoIdle) return;
@@ -859,6 +976,10 @@ namespace Silence
             }
 
             if (_anim.GetClip(want) == null) want = IdleKey;
+            // 当前动作对应的贴地偏移（每个动作单独校准过脚底高度）；落地状态再额外向下贴一点
+            float wantOffset;
+            if (_clipGroundOffsets.TryGetValue(want, out wantOffset))
+                _targetGroundOffset = wantOffset - (grounded ? GroundBias : 0f);
             if (want != _state)
             {
                 _anim.CrossFade(want, 0.24f, PlayMode.StopSameLayer);
@@ -877,8 +998,26 @@ namespace Silence
             if (!Ready) return;
             if (_model != null)
             {
-                _model.localPosition = _modelRestPos;
+                _groundOffset = Mathf.MoveTowards(_groundOffset, _targetGroundOffset, Time.deltaTime * 0.8f);
+                _model.localPosition = _modelRestPos + new Vector3(0f, _groundOffset / Mathf.Max(0.0001f, _baseScale), 0f);
                 _model.localRotation = _modelRestRot;
+
+                // 站立 / 行走 / 蹲伏 / 蹲行 / 说话：每帧用真实蒙皮最低点把脚底贴到地面，
+                // 彻底消除蹲行时双脚同时离地造成的浮空，同时保证不低于地面而陷入。
+                if (_dynamicGround && (_state == IdleKey || _state == WalkKey || _state == CrouchKey || _state == CrouchWalkKey || _state == TalkKey))
+                {
+                    float feetY = MinSkinnedY(_model.gameObject);
+                    if (feetY < 1e8f)
+                    {
+                        float err = feetY - (transform.position.y - GroundBias);
+                        if (Mathf.Abs(err) < 0.6f)
+                        {
+                            _groundOffset -= err;
+                            _targetGroundOffset = _groundOffset;
+                            _model.localPosition = _modelRestPos + new Vector3(0f, _groundOffset / Mathf.Max(0.0001f, _baseScale), 0f);
+                        }
+                    }
+                }
             }
             if (_rootBone != null)
             {
@@ -914,6 +1053,8 @@ namespace Silence
             f._rig = RocketboxRig.Attach(root.transform,
                 "Characters/Business_Male_03/Export/Business_Male_03",
                 "Business_Male_03", "m020", "m", 1.80f, true);
+            // 补偿 CharacterController 胶囊体的微小离地间隙，让鞋底真正贴住地面
+            f._rig.GroundBias = 0.05f;
 
             // 右手改为银色手掌（通过体表贴图与金属度遮罩实现，不再有手持宝石）
             // 保留一盏跟随右手位置的柔和补光，让角色在暗处依然看得清
@@ -972,6 +1113,27 @@ namespace Silence
         }
     }
 
+    /// <summary>车里坐着的詹姆斯：直接复用主角的 Rocketbox 写实模型，以程序化坐姿放在驾驶位。</summary>
+    public static class CarDriverBuilder
+    {
+        public static GameObject Build(Transform parent, Vector3 localPos)
+        {
+            GameObject root = new GameObject("Driver");
+            root.transform.SetParent(parent, false);
+            root.transform.localPosition = localPos;
+            root.transform.localRotation = Quaternion.identity;
+
+            RocketboxRig rig = root.AddComponent<RocketboxRig>();
+            rig.Build("Characters/Business_Male_03/Export/Business_Male_03",
+                "Business_Male_03", "m020", "m", 1.42f, false, false);
+            rig.SetSeatedDrivingPose();
+
+            Prim.SetLayer(root, 0);
+            Prim.StripColliders(root);
+            return root;
+        }
+    }
+
     /// <summary>卡琳（薇拉）：Rocketbox 写实女性模型，待机呼吸与说话手势动作，保留注视玩家的机制。</summary>
     public static class VeraBuilder
     {
@@ -983,9 +1145,10 @@ namespace Silence
             root.transform.localPosition = localPos;
             root.transform.localRotation = Quaternion.Euler(euler);
 
+            // 金发长发女性角色：Rocketbox Female_Party_01（MIT 免费写实角色库）
             RocketboxRig rig = root.AddComponent<RocketboxRig>();
-            rig.Build("Characters/Female_Adult_17/Export/Female_Adult_17",
-                "Female_Adult_17", "f006", "f", 1.70f);
+            rig.Build("Characters/Female_Party_01/Export/Female_Party_01",
+                "Female_Party_01", "f010", "f", 1.72f);
             rig.AutoIdle = true;
 
             VeraGaze gaze = root.AddComponent<VeraGaze>();

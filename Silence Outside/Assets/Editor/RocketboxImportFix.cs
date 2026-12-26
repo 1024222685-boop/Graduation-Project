@@ -13,13 +13,48 @@ namespace Silence.EditorTools
     {
         const string Root = "Assets/Resources/Characters/";
 
+        const string CarRoot = "Assets/Resources/Cars/";
+
         static bool InCharacterFolder(string path)
         {
             return path != null && path.Replace("\\", "/").StartsWith(Root);
         }
 
+        static bool InCarFolder(string path)
+        {
+            return path != null && path.Replace("\\", "/").StartsWith(CarRoot);
+        }
+
         void OnPreprocessTexture()
         {
+            if (InCarFolder(assetPath))
+            {
+                string cp = assetPath.ToLowerInvariant();
+                TextureImporter cti = (TextureImporter)assetImporter;
+                if (cp.Contains("normal"))
+                {
+                    cti.textureType = TextureImporterType.NormalMap;
+                    cti.convertToNormalmap = false;
+                    cti.sRGBTexture = false;
+                }
+                else if (cp.Contains("_metal") || cp.Contains("roughness"))
+                {
+                    cti.textureType = TextureImporterType.Default;
+                    cti.sRGBTexture = false;
+                    cti.alphaSource = TextureImporterAlphaSource.FromInput;
+                    cti.alphaIsTransparency = false;
+                }
+                else
+                {
+                    cti.textureType = TextureImporterType.Default;
+                    cti.sRGBTexture = true;
+                }
+                cti.maxTextureSize = 2048;
+                cti.wrapMode = TextureWrapMode.Clamp;
+                cti.mipmapEnabled = true;
+                cti.textureCompression = TextureImporterCompression.CompressedHQ;
+                return;
+            }
             if (!InCharacterFolder(assetPath)) return;
             string p = assetPath.ToLowerInvariant();
             TextureImporter ti = (TextureImporter)assetImporter;
@@ -57,6 +92,17 @@ namespace Silence.EditorTools
 
         void OnPreprocessModel()
         {
+            if (InCarFolder(assetPath))
+            {
+                ModelImporter cmi = (ModelImporter)assetImporter;
+                cmi.importAnimation = false;
+                cmi.importCameras = false;
+                cmi.importLights = false;
+                cmi.importBlendShapes = false;
+                cmi.addCollider = false;
+                cmi.meshCompression = ModelImporterMeshCompression.Off;
+                return;
+            }
             if (!InCharacterFolder(assetPath)) return;
             string p = assetPath.Replace("\\", "/");
             ModelImporter mi = (ModelImporter)assetImporter;

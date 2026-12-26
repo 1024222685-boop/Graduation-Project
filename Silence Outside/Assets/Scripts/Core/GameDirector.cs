@@ -33,7 +33,15 @@ namespace Silence
         float _zoneHintCd;
 
         public int CurrentAct { get { return _curAct; } }
-        public bool SkyGiant { get { return _curAct == 2; } }
+        public bool SeaGiant { get { return _curAct == 2; } }
+        public bool SkyGiant { get { return _curAct == 3; } }
+        /// <summary>第二幕海面的高度：掉到这条线以下即溺水。</summary>
+        public const float SeaWaterY = -2.15f;
+
+        public static string ActLabel(int act)
+        {
+            return act == 1 ? "第一幕 · 地面巨人" : (act == 2 ? "第二幕 · 海之巨人" : "第三幕 · 天空巨人");
+        }
 
         public bool AcceptsGameplayInput
         {
@@ -128,7 +136,14 @@ namespace Silence
             RenderSettings.ambientIntensity = 1f;
 
             int v = (int)stage;
-            if (v >= 21 && v <= 28)
+            if (v >= 41 && v <= 46)
+            {
+                // 第二幕·海之巨人：咸湿海雾与冷蓝环境光
+                RenderSettings.fogColor = new Color(0.30f, 0.40f, 0.47f);
+                RenderSettings.fogDensity = 0.0056f;
+                RenderSettings.ambientLight = new Color(0.27f, 0.36f, 0.42f);
+            }
+            else if (v >= 21 && v <= 28)
             {
                 RenderSettings.fogColor = new Color(0.48f, 0.54f, 0.62f);
                 RenderSettings.fogDensity = 0.0050f;
@@ -294,16 +309,23 @@ namespace Silence
             GameState.InsideBody = d.insideBody;
             GameState.WordSolved1 = d.word1;
             GameState.WordSolved2 = d.word2;
+            GameState.WordSolved3 = d.word3;
             GameState.PerceptionDeaths = d.deaths;
             GameState.PlaySeconds = d.playSeconds;
-            // 恢复已收集石板：新存档按石板编号恢复；旧存档只有字母串，则反推并清理重复字母
-            if (!string.IsNullOrEmpty(d.tablets)) GameState.LoadTablets(d.tablets);
-            else GameState.RebuildTabletsFromLetters(d.letters);
-            GameState.RebuildLettersFromTablets();
 
             Vector3 pos = new Vector3(d.px, d.py, d.pz);
             float yaw = d.yaw;
             int v = d.stage;
+
+            // 兼容旧存档：旧版天空巨人石板前缀为 "2:"；现在天空巨人是第三幕，对应 "3:"
+            string tabletData = d.tablets;
+            if (v >= 21 && v <= 28 && !string.IsNullOrEmpty(tabletData) && tabletData.Contains("2:"))
+            {
+                string[] parts = tabletData.Split(',');
+                for (int i = 0; i < parts.Length; i++)
+                    if (parts[i].StartsWith("2:")) parts[i] = "3:" + parts[i].Substring(2);
+                tabletData = string.Join(",", parts);
+            }
 
             if (v >= 11 && v <= 16)
             {
@@ -311,17 +333,28 @@ namespace Silence
                 SpawnAct1(true);
                 TrialStage.Set(Mathf.Clamp(v - 10, 1, 5));
             }
-            else
+            else if (v >= 41 && v <= 46)
             {
                 _curAct = 2;
                 SpawnAct2(true);
+                TrialStage.Set(Mathf.Clamp(v - 40, 1, 6));
+            }
+            else
+            {
+                _curAct = 3;
+                SpawnAct3(true);
                 TrialStage.Set(Mathf.Clamp(v - 20, 1, 8));
             }
+
+            // 恢复已收集石板：新存档按石板编号恢复；旧存档只有字母串，则反推并清理重复字母
+            if (!string.IsNullOrEmpty(tabletData)) GameState.LoadTablets(tabletData);
+            else GameState.RebuildTabletsFromLetters(d.letters);
+            GameState.RebuildLettersFromTablets();
 
             // 校验存档坐标：旧版本存档（旧路线坐标）或异常位置不在任何落脚石/石阶上时，回到最近的落脚石
             pos = ValidateLoadPos(pos);
 
-            Player.KillY = _curAct == 2 ? -55f : -400f;
+            Player.KillY = _curAct == 3 ? -55f : (_curAct == 2 ? -60f : -400f);
             Player.enabled = true;
             // 关键：主菜单封面用的是"过场镜头"，读档后必须把相机交还给玩家，
             // 否则相机会一直停在封面机位（正对着洞壁），看起来像卡死
@@ -353,8 +386,8 @@ namespace Silence
                 HUD.I.ShowMeter(GameState.InsideBody);
                 int need = GameState.TargetWord.Length;
                 int have = Mathf.Min(GameState.MatchCount(GameState.TargetWord), need);
-                HUD.I.SetObjective(_curAct == 2 ? "第二幕 · 天空巨人" : "第一幕 · 地面巨人",
-                    "石板 " + have + " / " + need);
+                HUD.I.SetObjective(ActLabel(_curAct),
+                    _curAct == 1 ? "石板 " + have + " / " + need : "石板 " + have + " / " + need);
                 HUD.I.HideAll(false);
                 HUD.I.Letterbox(0f);
                 HUD.I.Fade(0f, 1.6f);
@@ -436,6 +469,7 @@ namespace Silence
             d.tablets = GameState.TabletsToSave();
             d.word1 = GameState.WordSolved1;
             d.word2 = GameState.WordSolved2;
+            d.word3 = GameState.WordSolved3;
             d.insideBody = GameState.InsideBody;
             d.deaths = GameState.PerceptionDeaths;
             d.playSeconds = GameState.PlaySeconds;
@@ -634,23 +668,29 @@ namespace Silence
                 _curAct = 1;
                 SpawnAct1();
             }
-            else
+            else if (act == 2)
             {
                 _curAct = 2;
                 SpawnAct2();
             }
+            else
+            {
+                _curAct = 3;
+                SpawnAct3();
+            }
             yield return new WaitForSeconds(0.35f);
 
             if (act == 1) yield return Cinematics.ActReveal(this, 1);
-            else yield return Cinematics.Act2Start(this);
+            else if (act == 2) yield return Cinematics.Act2SeaStart(this);
+            else yield return Cinematics.Act3Start(this);
 
-            HUD.I.SetObjective(act == 1 ? "第一幕 · 地面巨人" : "第二幕 · 天空巨人",
+            HUD.I.SetObjective(ActLabel(act),
                 act == 1 ? "穿过掌心石门 · 进入巨人体内" : "石板 0 / " + GameState.TargetWord.Length);
             HUD.I.Letterbox(0f);
             HUD.I.HideAll(false);
             HUD.I.Fade(0f, 2.4f);
             HUD.I.ShowControls(14f);
-            HUD.I.Toast(act == 1 ? "它不会追你。它只是听得见。" : "全身都在听。大部分地方，走一步就够了", 7f);
+            HUD.I.Toast(act == 1 ? "它不会追你。它只是听得见。" : (act == 2 ? "掉下去就是海。看清脚下的每一块石头。" : "全身都在听。大部分地方，走一步就够了"), 7f);
             // 进入遗迹后：屏幕上方浮现“已获得 Silence Hand”，停留后缓慢淡出（独立于字幕，不会冲突）
             if (act == 1) HUD.I.ShowAcquire("已获得  Silence Hand", 0.9f, 2.6f, 3.4f);
             Cinematic = false;
@@ -686,18 +726,49 @@ namespace Silence
             return ls;
         }
 
+        /// <summary>第二幕 · 海之巨人：脚下是翻涌的大海，掉下去会溺水。</summary>
         public LevelSetup SpawnAct2(bool restore = false)
         {
             ClearWorld();
-            Pal.SetRuneLevel(0.14f, new Color(1f, 0.42f, 0.28f));
+            Pal.SetRuneLevel(0.14f, new Color(0.30f, 0.82f, 1f));
             LevelSetup ls = ActTwoBuilder.Build(this);
             Level = ls;
             World = ls.transform;
             ApplyEnvironment(StageId.Act2_1);
-            if (AudioDirector.I != null) AudioDirector.I.Ambience(0.92f, 0.32f, 0.48f);
+            if (AudioDirector.I != null) AudioDirector.I.Ambience(0.78f, 0.52f, 0.34f);
             if (!restore)
             {
                 GameState.Stage = StageId.Act2_1;
+                GameState.InsideBody = false;
+                GameState.Hp = 100f;
+                GameState.Suffocation = 0f;
+                if (Vitals.I != null) Vitals.I.ResetState();
+                Player.KillY = -60f;
+                Player.enabled = true;
+                Player.Teleport(ls.Spawn, ls.SpawnYaw, true);
+                Cam.SnapToPlayer();
+                if (Perception.I != null) Perception.I.ResetTo(8f);
+                if (Toolbelt.I != null) Toolbelt.I.ResetForLevel();
+                HUD.I.ShowMeter(false);   // 还没进入巨人体内，先不显示警戒条
+                SetCheckpoint(ls.Spawn, ls.SpawnYaw, StageId.Act2_1);
+                SaveNow(false);           // 进入关卡后自动保存
+            }
+            return ls;
+        }
+
+        /// <summary>第三幕 · 天空巨人（原第二幕关卡）。</summary>
+        public LevelSetup SpawnAct3(bool restore = false)
+        {
+            ClearWorld();
+            Pal.SetRuneLevel(0.14f, new Color(1f, 0.42f, 0.28f));
+            LevelSetup ls = ActThreeBuilder.Build(this);
+            Level = ls;
+            World = ls.transform;
+            ApplyEnvironment(StageId.Act3_1);
+            if (AudioDirector.I != null) AudioDirector.I.Ambience(0.92f, 0.32f, 0.48f);
+            if (!restore)
+            {
+                GameState.Stage = StageId.Act3_1;
                 GameState.InsideBody = false;
                 GameState.Hp = 100f;
                 GameState.Suffocation = 0f;
@@ -708,8 +779,8 @@ namespace Silence
                 Cam.SnapToPlayer();
                 if (Perception.I != null) Perception.I.ResetTo(8f);
                 if (Toolbelt.I != null) Toolbelt.I.ResetForLevel();
-                HUD.I.ShowMeter(false);   // 还没踏上手腕（体内），先不显示警戒条
-                SetCheckpoint(ls.Spawn, ls.SpawnYaw, StageId.Act2_1);
+                HUD.I.ShowMeter(false);   // 还没进入巨人体内，先不显示警戒条
+                SetCheckpoint(ls.Spawn, ls.SpawnYaw, StageId.Act3_1);
                 SaveNow(false);           // 进入关卡后自动保存
             }
             return ls;
@@ -772,7 +843,7 @@ namespace Silence
             HUD.I.RefreshLetters(GameState.Letters, GameState.TargetWord);
             int need = GameState.TargetWord.Length;
             int have = Mathf.Min(GameState.MatchCount(GameState.TargetWord), need);
-            string obj = _curAct == 2 ? "第二幕 · 天空巨人" : "第一幕 · 地面巨人";
+            string obj = ActLabel(_curAct);
             HUD.I.SetObjective(obj, "石板 " + have + " / " + need);
             if (have < need)
                 HUD.I.Toast("石板收进拓印匣 · 还差 " + (need - have) + " 块", 3.4f);
@@ -807,14 +878,41 @@ namespace Silence
                 _curAct = 2;
                 GameState.ClearLetters();
                 HUD.I.ResetLetters();
-                // 第二幕开头也放标题卡（第二幕 / 天空巨人 / 八块石板·一个词）
+                // 第二幕：海之巨人（六块石板 · ADRIFT）
                 ActBreaker.BreakCard(this, 2);
                 yield return new WaitForSeconds(4.4f);
                 SpawnAct2();
                 yield return new WaitForSeconds(0.4f);
-                yield return Cinematics.Act2Start(this);
+                yield return Cinematics.Act2SeaStart(this);
 
-                HUD.I.SetObjective("第二幕 · 天空巨人", "石板 0 / " + GameState.TargetWord.Length);
+                HUD.I.SetObjective(ActLabel(2), "石板 0 / " + GameState.TargetWord.Length);
+                HUD.I.Letterbox(0f);
+                HUD.I.HideAll(false);
+                HUD.I.Fade(0f, 2.6f);
+                HUD.I.ShowControls(14f);
+                HUD.I.Toast("掉下去就是海。看清脚下的每一块石头。", 6f);
+                Cinematic = false;
+                _busy = false;
+            }
+            else if (_curAct == 2)
+            {
+                GameState.WordSolved2 = true;
+                yield return Cinematics.ActSeaEnd(this);
+
+                HUD.I.FadeInstant(1f);
+                yield return new WaitForSeconds(0.5f);
+
+                _curAct = 3;
+                GameState.ClearLetters();
+                HUD.I.ResetLetters();
+                // 第三幕：天空巨人（原第二幕，八块石板 · EXIGUOUS）
+                ActBreaker.BreakCard(this, 3);
+                yield return new WaitForSeconds(4.4f);
+                SpawnAct3();
+                yield return new WaitForSeconds(0.4f);
+                yield return Cinematics.Act3Start(this);
+
+                HUD.I.SetObjective(ActLabel(3), "石板 0 / " + GameState.TargetWord.Length);
                 HUD.I.Letterbox(0f);
                 HUD.I.HideAll(false);
                 HUD.I.Fade(0f, 2.6f);
@@ -825,7 +923,7 @@ namespace Silence
             }
             else
             {
-                GameState.WordSolved2 = true;
+                GameState.WordSolved3 = true;
                 HUD.I.Fade(1f, 2.4f);
                 yield return new WaitForSeconds(2.8f);
                 yield return Cinematics.Ending(this);
@@ -878,14 +976,15 @@ namespace Silence
             GameState.ClearLetters();
             yield return new WaitForSecondsRealtime(0.3f);
 
-            if (_curAct == 2) SpawnAct2();
+            if (_curAct == 3) SpawnAct3();
+            else if (_curAct == 2) SpawnAct2();
             else SpawnAct1();
             yield return null;
 
             if (HUD.I != null)
             {
                 HUD.I.ResetLetters();
-                HUD.I.SetObjective(_curAct == 2 ? "第二幕 · 天空巨人" : "第一幕 · 地面巨人", "穿过掌心石门 · 进入巨人体内");
+                HUD.I.SetObjective(ActLabel(_curAct), "穿过掌心石门 · 进入巨人体内");
                 HUD.I.SetStage(0, TrialStage.TotalFor(_curAct));
                 HUD.I.Letterbox(0f);
                 HUD.I.HideAll(false);
@@ -1009,6 +1108,67 @@ namespace Silence
             StartCoroutine(SkyFallRoutine());
         }
 
+        /// <summary>海之巨人：从体内掉出去，穿过躯体坠向海面，入水后溺水失败。</summary>
+        public void OnSeaFall()
+        {
+            if (_dead || Paused) return;
+            StartCoroutine(SeaFallRoutine(false));
+        }
+
+        /// <summary>海之巨人：已经落进海里（例如从掌心平台掉下去），直接结算溺水。</summary>
+        public void OnSeaDrown()
+        {
+            if (_dead || Paused) return;
+            StartCoroutine(SeaFallRoutine(true));
+        }
+
+        IEnumerator SeaFallRoutine(bool alreadyInWater)
+        {
+            _dead = true;
+            if (Perception.I != null) Perception.I.Paused = true;
+            if (AudioDirector.I != null) AudioDirector.I.Rumble(0.5f);
+
+            if (!alreadyInWater)
+            {
+                if (Player != null) Player.BeginFreeFall(Vector3.down * 5f);
+                if (HUD.I != null) HUD.I.Subtitle("脚下是翻涌的大海……", 2.4f);
+                float t = 0f;
+                while (PlayerTransform != null && PlayerTransform.position.y > SeaWaterY + 0.05f && t < 5.5f)
+                {
+                    t += Time.deltaTime;
+                    yield return null;
+                }
+            }
+
+            // 入水：蓝色闪光 + 下沉 → 溺水失败
+            if (AudioDirector.I != null)
+            {
+                AudioDirector.I.Rumble(0.95f);
+                AudioDirector.I.Death();
+            }
+            if (Cam != null) Cam.Shake(0.55f, 0.8f);
+            if (HUD.I != null)
+            {
+                HUD.I.Flash(new Color(0.28f, 0.60f, 0.82f), 0.95f);
+                HUD.I.Subtitle("失败：你掉进了海里，被淹死了。", 2.8f);
+            }
+            yield return new WaitForSeconds(0.55f);
+            if (HUD.I != null) HUD.I.Fade(1f, 1.4f);
+            yield return new WaitForSeconds(1.25f);
+            if (HUD.I != null) HUD.I.StopSubtitle();
+            bool restarted;
+            if (ApplyFail(LoseFall, out restarted, true)) yield break;
+            DoRespawn();
+            yield return new WaitForSeconds(0.4f);
+            if (HUD.I != null)
+            {
+                HUD.I.Fade(0f, 1.2f);
+                HUD.I.Toast("失败：溺水 · 生命 -" + LoseFall + "%", 3.2f);
+            }
+            _dead = false;
+            if (Perception.I != null) Perception.I.Paused = false;
+        }
+
         IEnumerator SkyFallRoutine()
         {
             _dead = true;
@@ -1118,7 +1278,8 @@ namespace Silence
             Cam.SnapToPlayer();
             Perception.I.ResetTo(GameState.InsideBody ? 16f : 8f);
             HUD.I.ShowMeter(GameState.InsideBody);
-            Pal.SetRuneLevel(0.10f, new Color(1f, 0.42f, 0.28f));
+            if (_curAct == 2) Pal.SetRuneLevel(0.14f, new Color(0.30f, 0.82f, 1f));
+            else Pal.SetRuneLevel(0.10f, new Color(1f, 0.42f, 0.28f));
             if (CheckpointStage != StageId.None) GameState.Stage = CheckpointStage;
         }
 
@@ -1176,7 +1337,7 @@ namespace Silence
             }
 
             if (Input.GetKeyDown(KeyCode.R) && AcceptsGameplayInput
-                && (_curAct == 1 || _curAct == 2) && CheckpointStage != StageId.None)
+                && (_curAct == 1 || _curAct == 2 || _curAct == 3) && CheckpointStage != StageId.None)
             {
                 StartCoroutine(ManualRespawn());
             }

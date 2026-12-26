@@ -14,7 +14,7 @@ namespace Silence
         public float yaw;
         public string letters = "";
         public string tablets = "";
-        public bool word1, word2;
+        public bool word1, word2, word3;
         public bool insideBody;
         public int deaths;
         public float playSeconds;
@@ -78,7 +78,8 @@ namespace Silence
             if (d == null) return "没有可用的存档";
             string where;
             int v = d.stage;
-            if (v >= 21 && v <= 28) where = "第二幕 · 天空巨人 · 第 " + (v - 20) + " 关";
+            if (v >= 41 && v <= 46) where = "第二幕 · 海之巨人 · 第 " + (v - 40) + " 关";
+            else if (v >= 21 && v <= 28) where = "第三幕 · 天空巨人 · 第 " + (v - 20) + " 关";
             else if (v >= 11 && v <= 16) where = "第一幕 · 地面巨人 · 第 " + (v - 10) + " 节";
             else if (v == (int)StageId.Ending || v == (int)StageId.Complete) where = "终章";
             else where = "序章 · 埃德加宅";

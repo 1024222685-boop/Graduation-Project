@@ -12,7 +12,7 @@ namespace Silence
 
         static readonly List<StageBeacon> Beacons = new List<StageBeacon>();
 
-        public static int TotalFor(int act) { return act == 2 ? 8 : 5; }
+        public static int TotalFor(int act) { return act == 3 ? 8 : (act == 2 ? 6 : 5); }
 
         public static void ResetFor(int act)
         {

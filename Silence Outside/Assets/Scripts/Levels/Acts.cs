@@ -8,9 +8,16 @@ namespace Silence
         public static LevelSetup Build(GameDirector d) { return ActBuilder.Build(d, 1); }
     }
 
+    /// <summary>第二幕 · 海之巨人（ADRIFT · 六关）</summary>
     public static class ActTwoBuilder
     {
         public static LevelSetup Build(GameDirector d) { return ActBuilder.Build(d, 2); }
+    }
+
+    /// <summary>第三幕 · 天空巨人（EXIGUOUS · 八关，沿用原天空巨人关卡）</summary>
+    public static class ActThreeBuilder
+    {
+        public static LevelSetup Build(GameDirector d) { return ActBuilder.Build(d, 3); }
     }
 
     /// <summary>
@@ -28,6 +35,7 @@ namespace Silence
         static readonly string[][] StageNames =
         {
             new string[] { "手 掌", "下 腔", "中 腔", "上 腔", "腔 顶" },
+            new string[] { "浅 滩", "罗 盘", "浮 标", "雾 息", "断 缆", "潮 闸" },
             new string[] { "云 隙", "星 阶", "灯 廊", "双 生", "影 门", "风 廊", "静 台", "穹 顶" }
         };
 
@@ -39,6 +47,13 @@ namespace Silence
                 "在它的呼吸之间行走。",
                 "越往上，越要像影子。",
                 "它听见的不是声音，是躁动。" },
+            new string[] {
+                "海水就在脚下。别往下看。",
+                "三枚罗盘在潮雾里各自打转。",
+                "四只潮音浮标，记住它们亮起的次序。",
+                "雾门只认胸口那口气。",
+                "三根缆绳把门拴在海底。",
+                "三只水位钟，要让它们一起涨满。" },
             new string[] {
                 "这里没有大地，只有它的骨腔，和窗外的天空。",
                 "星子落在石阶上，等着你按次序去碰。",
@@ -60,6 +75,13 @@ namespace Silence
                 "碑文：一个肩膀扛不动它；等两块都沉下去，门才相信这是真的重量。",
                 "碑文：你越急，它越醒；你静下来，它才肯把门让开。" },
             new string[] {
+                "碑文：潮水每六拍退一次，只退两拍；退潮时，门才肯松口。",
+                "碑文：三枚罗盘的针要指向同一个方向；左扳手转前两枚，右扳手转后两枚，每次只挪四分之一圈。",
+                "碑文：四只浮标会依次亮起；先在暗处记住它们醒来的顺序，再按同样的顺序把它们逐个唤醒。",
+                "碑文：把一口气憋到过半，雾门才松开；可一松口气息退得很快 —— 趁它散尽前穿过去。",
+                "碑文：三根缆绳把它拴在海底：一根在来路上，一根在身侧，一根在门旁。找到并割断它们，门才会漂开。",
+                "碑文：左水闸给第一、二只水位钟添一格，中水闸给第二、三只添一格，右水闸给第三、一只添一格；让三只钟都涨到最满。" },
+            new string[] {
                 "碑文：把四只眼全都点亮 —— 别信那只让你眼前一黑的手。",
                 "碑文：五颗星，轻的先落，重的后落；最重的那颗要等四颗之后。",
                 "碑文：三只眼里，只许中间那一只睁着；两旁都要合上。",
@@ -72,36 +94,40 @@ namespace Silence
 
         // 每一关的“关卡落脚石”（这里有触发器与该关出口的机关闸门）
         static readonly int[] ZoneIdx1 = { 1, 5, 10, 15, 18 };
-        static readonly int[] ZoneIdx2 = { 1, 3, 5, 7, 9, 11, 13, 15 };
+        static readonly int[] ZoneIdx2 = { 1, 5, 8, 12, 16, 19 };          // 第二幕·海之巨人 六关
+        static readonly int[] ZoneIdx3 = { 1, 3, 5, 7, 9, 11, 13, 15 };    // 第三幕·天空巨人 八关
         // 每一关的符文石板所在落脚石：都在该关机关之后的下一块落脚石上（过关才能拿到）
         static readonly int[] TabletNodes1 = { 2, 6, 11, 16, 19 };
-        static readonly int[] TabletNodes2 = { 2, 4, 6, 9, 10, 12, 14, 16 };
+        static readonly int[] TabletNodes2 = { 2, 6, 9, 13, 17, 20 };
+        static readonly int[] TabletNodes3 = { 2, 4, 6, 9, 10, 12, 14, 16 };
 
         public static LevelSetup Build(GameDirector d, int act)
         {
-            bool sky = act == 2;
-            float s = sky ? 1.26f : 1f;
-            GameObject root = new GameObject(act == 1 ? "ActOne" : "ActTwo");
+            bool sea = act == 2;
+            bool sky = act == 3;
+            float s = sky ? 1.26f : (sea ? 1.14f : 1f);
+            GameObject root = new GameObject(act == 1 ? "ActOne" : (sea ? "ActTwoSea" : "ActThreeSky"));
             LevelSetup setup = root.AddComponent<LevelSetup>();
             Transform t = root.transform;
 
-            BuildEnvironment(t, sky);
-            ColossusRig rig = Colossus.Build(t, s, sky, null);
+            BuildEnvironment(t, act);
+            ColossusRig rig = Colossus.Build(t, s, sky || sea, null);
             setup.Rig = rig;
-            d.Player.KillY = sky ? -55f : -400f;
+            d.Player.KillY = sky ? -55f : (sea ? -60f : -400f);
 
             TrialStage.ResetFor(act);
             if (sky) SkyGrid.Build(t, new Vector3(0f, 96f, -330f), 430f, 260f, 15, 1f);
 
-            BuildInteriorLights(t, s, sky);
-            BuildChains(t, sky, s);
-            BuildPerceptionZones(t, rig, sky);
+            BuildInteriorLights(t, s, act);
+            BuildChains(t, sky, sea, s);
+            BuildPerceptionZones(t, rig, act);
 
-            string word = sky ? "EXIGUOUS" : "WATCH";
+            string word = act == 1 ? "WATCH" : (sea ? "ADRIFT" : "EXIGUOUS");
             // 字母顺序打乱：收集顺序拼不出单词，只有到了额顶祭坛看到谜语才知道要拼什么
-            char[] letters = sky ? new char[] { 'E', 'U', 'X', 'G', 'S', 'I', 'O', 'U' } : new char[] { 'T', 'W', 'H', 'A', 'C' };
-            int[] stageNodes = sky ? ZoneIdx2 : ZoneIdx1;
-            int[] tabletNodes = sky ? TabletNodes2 : TabletNodes1;
+            char[] letters = act == 1 ? new char[] { 'T', 'W', 'H', 'A', 'C' }
+                : (sea ? new char[] { 'D', 'F', 'A', 'R', 'I', 'T' } : new char[] { 'E', 'U', 'X', 'G', 'S', 'I', 'O', 'U' });
+            int[] stageNodes = act == 1 ? ZoneIdx1 : (sea ? ZoneIdx2 : ZoneIdx3);
+            int[] tabletNodes = act == 1 ? TabletNodes1 : (sea ? TabletNodes2 : TabletNodes3);
             int stageCount = letters.Length;   // 一关一个字母
 
             // 节碑：立在对应落脚石旁边 2.5m 处（纯装饰，无碰撞）
@@ -113,7 +139,7 @@ namespace Silence
             }
 
             // 关卡触发点：进入即报关名、设检查点、自动存档，并弹出本关出口的碑文
-            StageId baseId = sky ? StageId.Act2_1 : StageId.Act1_1;
+            StageId baseId = act == 1 ? StageId.Act1_1 : (sea ? StageId.Act2_1 : StageId.Act3_1);
             for (int st = 0; st < stageCount; st++)
             {
                 int idx = stageNodes[st];
@@ -148,12 +174,14 @@ namespace Silence
             AltarPuzzle altar = AltarPuzzle.Build(t, rig.AltarSpot, 0f, word, act);
             altar.Riddle = sky
                 ? "『微小到几乎看不见，却是它眼里最要紧的东西。』（八个字母的英文词）"
-                : "『它既是腕上的表，也是彻夜的守望。』（五个字母的英文词）";
+                : (sea ? "『被潮水推着走，既没有桨，也没有岸。』（六个字母的英文词）"
+                       : "『它既是腕上的表，也是彻夜的守望。』（五个字母的英文词）");
             if (sky) altar.transform.localScale = Vector3.one * 1.1f;
 
             // 每节出口的符文闸门与机关
-            if (!sky) BuildActOnePuzzles(t, rig, s);
-            else BuildActTwoPuzzles(t, rig, s);
+            if (act == 1) BuildActOnePuzzles(t, rig, s);
+            else if (sea) BuildActTwoPuzzles(t, rig, s);
+            else BuildActThreePuzzles(t, rig, s);
 
             // 每次踏上途经的落脚石都更新检查点（摔下去不用从头爬）
             for (int ni = 2; ni < rig.P.Length - 1; ni++)
@@ -179,6 +207,8 @@ namespace Silence
             guard.transform.SetParent(t, false);
             guard.LimitY = 57.08f * s;
             guard.Sky = sky;
+            guard.Sea = sea;
+            guard.WaterY = GameDirector.SeaWaterY;
 
             d.SetCheckpoint(rig.Spawn, rig.SpawnYaw, (StageId)((int)baseId));
             return setup;
@@ -186,9 +216,11 @@ namespace Silence
 
         // ---------------- 环境 ----------------
 
-        static void BuildEnvironment(Transform t, bool sky)
+        static void BuildEnvironment(Transform t, int act)
         {
-            if (!sky)
+            bool sky = act == 3;
+            bool sea = act == 2;
+            if (act == 1)
             {
                 Env.Ground(t, 380f, Pal.StoneFloor, 0f);
                 Env.CaveShell(t, 165f, 140f, 24, Pal.StoneWall);
@@ -210,9 +242,70 @@ namespace Silence
                     Env.Embers(t, p + Vector3.up * 1.5f, new Vector3(0.8f, 0.3f, 0.8f), 10, new Color(1f, 0.6f, 0.3f, 0.8f));
                 }
             }
+            else if (sea)
+            {
+                // 第二幕·海之巨人：风暴将息的海面，巨人站在齐腰深的海水里，四周是海蚀柱与浮浪
+                Env.SkyDome(t, new Color(0.08f, 0.14f, 0.25f), new Color(0.40f, 0.48f, 0.54f));
+                Env.Key(t, new Vector3(0.38f, -0.52f, -0.42f), new Color(0.86f, 0.93f, 1f), 1.08f, true);
+                Env.Point(t, new Vector3(0f, 66f, 4f), new Color(0.56f, 0.78f, 0.92f), 280f, 1.0f);
+                Env.Dust(t, new Vector3(0f, 42f, 0f), new Vector3(280f, 110f, 280f), 120, 0.03f, 0.2f, new Color(0.76f, 0.88f, 0.96f, 0.36f));
+
+                // 海面
+                Material seaMat = Pal.Lit(new Color(0.032f, 0.135f, 0.19f), 0.88f, 0.16f);
+                Prim.Box(t, new Vector3(0f, GameDirector.SeaWaterY - 0.9f, 0f), new Vector3(1100f, 1.8f, 1100f), seaMat, "SeaSurface");
+                // 起伏的浪纹
+                GameObject waves = new GameObject("SeaWaves");
+                waves.transform.SetParent(t, false);
+                Material crest = Pal.Lit(new Color(0.20f, 0.38f, 0.46f), 0.18f, 0.65f);
+                Material foam = Pal.Lit(new Color(0.62f, 0.76f, 0.82f), 0.08f, 0.55f);
+                int stripCount = 30;
+                Transform[] strips = new Transform[stripCount];
+                Vector3[] bases = new Vector3[stripCount];
+                float[] phases = new float[stripCount];
+                float[] amps = new float[stripCount];
+                float[] speeds = new float[stripCount];
+                Random.State st = Random.state;
+                Random.InitState(20262);
+                for (int i = 0; i < stripCount; i++)
+                {
+                    float a = (i / (float)stripCount) * Mathf.PI * 2f + Random.Range(-0.2f, 0.2f);
+                    float rad = Random.Range(18f, 150f);
+                    float len = Random.Range(7f, 26f);
+                    float wid = Random.Range(0.5f, 1.5f);
+                    Vector3 p = new Vector3(Mathf.Cos(a) * rad, GameDirector.SeaWaterY + 0.035f + (i % 3) * 0.012f, Mathf.Sin(a) * rad);
+                    GameObject strip = Prim.Box(waves.transform, p, new Vector3(len, 0.05f, wid), i % 5 == 0 ? foam : crest, "WaveCrest");
+                    Prim.NoCollider(strip);
+                    Prim.StripColliders(strip);
+                    strip.transform.localRotation = Quaternion.Euler(0f, Random.Range(-35f, 35f), 0f);
+                    strips[i] = strip.transform;
+                    bases[i] = p;
+                    phases[i] = Random.Range(0f, 6.28f);
+                    amps[i] = Random.Range(0.8f, 2.6f);
+                    speeds[i] = Random.Range(0.35f, 0.85f);
+                }
+                Random.state = st;
+                SeaWaves sw = waves.AddComponent<SeaWaves>();
+                sw.Strips = strips; sw.Base = bases; sw.Phase = phases; sw.Amp = amps; sw.Speed = speeds;
+
+                // 远处的海蚀柱与礁石
+                Material rock = Pal.StoneGiantDark;
+                Vector3[] rocks = new Vector3[]
+                {
+                    new Vector3(-56f, -2f, 42f), new Vector3(48f, -3f, 58f), new Vector3(-84f, -2f, -22f),
+                    new Vector3(74f, -2f, -38f), new Vector3(-26f, -4f, 92f), new Vector3(58f, -4f, 104f),
+                    new Vector3(-118f, -3f, 62f), new Vector3(112f, -3f, 18f), new Vector3(10f, -3f, -78f),
+                    new Vector3(-42f, -3f, -72f), new Vector3(36f, -2f, -104f), new Vector3(-72f, -2f, 118f)
+                };
+                for (int i = 0; i < rocks.Length; i++)
+                {
+                    float h = 9f + (i % 4) * 4.5f;
+                    Prim.Cyl(t, rocks[i] + Vector3.up * (h * 0.5f - 2.5f), 4.2f + (i % 3) * 1.4f, h + 5f, rock, "SeaStack");
+                    Prim.Sph(t, rocks[i] + Vector3.up * (h - 1.5f), 5.4f + (i % 3) * 1.1f, i % 2 == 0 ? rock : Pal.StoneGiant, "SeaStackCap");
+                }
+            }
             else
             {
-                // 第二幕：高空 —— 蓝天、云海在脚下和身边、日光照进巨人的窗（整体亮度压低了一点，别太刺眼）
+                // 第三幕：高空 —— 蓝天、云海在脚下和身边、日光照进巨人的窗（整体亮度压低了一点，别太刺眼）
                 Env.SkyDome(t, new Color(0.18f, 0.31f, 0.56f), new Color(0.56f, 0.64f, 0.75f));
                 Env.Key(t, new Vector3(0.45f, -0.62f, -0.35f), new Color(1f, 0.93f, 0.82f), 1.12f, true);
                 Env.Point(t, new Vector3(0f, 60f, 0f), new Color(0.62f, 0.76f, 0.92f), 260f, 0.95f);
@@ -234,16 +327,19 @@ namespace Silence
             }
         }
 
-        /// <summary>胸腔内部照明：沿中轴上下布置几盏无阴影点光；第二幕偏冷白、更亮，像高空日光。</summary>
-        static void BuildInteriorLights(Transform t, float s, bool sky)
+        /// <summary>胸腔内部照明：沿中轴上下布置几盏无阴影点光；天空幕偏冷白、海之幕偏青蓝。</summary>
+        static void BuildInteriorLights(Transform t, float s, int act)
         {
+            bool sky = act == 3;
+            bool sea = act == 2;
             float[] ys = { 59.5f, 64.3f, 69.1f, 73.9f, 78.0f };
             for (int i = 0; i < ys.Length; i++)
             {
-                Color c = sky
-                    ? ((i % 2 == 0) ? new Color(0.84f, 0.93f, 1f) : new Color(1f, 0.95f, 0.86f))
-                    : ((i % 2 == 0) ? new Color(1f, 0.84f, 0.66f) : new Color(0.72f, 0.84f, 1f));
-                Env.Point(t, new Vector3(0f, ys[i] * s, 1.5f * s), c, 27f * s, sky ? 2.0f : 2.3f);
+                Color c;
+                if (sky) c = (i % 2 == 0) ? new Color(0.84f, 0.93f, 1f) : new Color(1f, 0.95f, 0.86f);
+                else if (sea) c = (i % 2 == 0) ? new Color(0.56f, 0.84f, 0.96f) : new Color(0.86f, 0.94f, 1f);
+                else c = (i % 2 == 0) ? new Color(1f, 0.84f, 0.66f) : new Color(0.72f, 0.84f, 1f);
+                Env.Point(t, new Vector3(0f, ys[i] * s, 1.5f * s), c, 27f * s, sky ? 2.0f : 2.25f);
             }
             if (sky)
             {
@@ -251,11 +347,16 @@ namespace Silence
                 Env.Point(t, new Vector3(0f, 79.2f * s, -8.4f * s), new Color(0.86f, 0.92f, 1f), 30f * s, 2.1f);
                 Env.Point(t, new Vector3(0f, 62f * s, -4f * s), new Color(0.82f, 0.88f, 1f), 24f * s, 1.2f);
             }
+            else if (sea)
+            {
+                Env.Point(t, new Vector3(0f, 80f * s, -7f * s), new Color(0.62f, 0.86f, 1f), 32f * s, 1.8f);
+                Env.Point(t, new Vector3(0f, 61f * s, -5f * s), new Color(0.52f, 0.80f, 0.96f), 24f * s, 1.0f);
+            }
         }
 
-        static void BuildChains(Transform t, bool sky, float s)
+        static void BuildChains(Transform t, bool sky, bool sea, float s)
         {
-            if (sky)
+            if (sky || sea)
             {
                 Vector3 a = new Vector3(21f * s, 82f * s, -6f * s);
                 Env.Chain(t, a, a + new Vector3(0f, 180f * s, 0f), 2.4f * s, 24);
@@ -269,9 +370,9 @@ namespace Silence
             }
         }
 
-        static void BuildPerceptionZones(Transform t, ColossusRig rig, bool sky)
+        static void BuildPerceptionZones(Transform t, ColossusRig rig, int act)
         {
-            float m = sky ? 1.5f : 1f;   // 第二幕整体敏感度明显高于第一幕
+            float m = act == 3 ? 1.5f : (act == 2 ? 1.22f : 1f);   // 越往后的巨人越敏感
             Zone(t, rig, 1, 4, 0.72f * m, "入口腔");
             Zone(t, rig, 5, 9, 0.82f * m, "下层腔");
             Zone(t, rig, 10, 14, 0.95f * m, "中层腔");
@@ -347,14 +448,104 @@ namespace Silence
             }
         }
 
-        // ---------------- 机关（第二幕：光、星序、节拍、潜行） ----------------
+        // ---------------- 机关（第二幕·海之巨人：潮汐、罗盘、记忆、屏息、断缆、水位） ----------------
 
         static void BuildActTwoPuzzles(Transform t, ColossusRig rig, float s)
+        {
+            SeaLook.Init();
+            for (int k = 0; k < 6; k++)
+                RiddleAt(t, rig, Mathf.Max(2, ZoneIdx2[k] - 1), Riddles[1][k], s);
+
+            float yaw;
+
+            // 第 1 关（P1 出口）：潮汐门 —— 潮水每六拍退一次，只退两拍；退潮时门短暂打开。
+            {
+                RuneGate g = GateAt(t, rig, 1, s, out Vector3 dir, out Vector3 lat);
+                TideGate.Attach(g, s, 3.4f, 2.4f);
+            }
+
+            // 第 2 关（P5 出口）：罗盘门 —— 三枚罗盘指针；左扳手转前两枚，右扳手转后两枚；三针同向开门。
+            {
+                RuneGate g = GateAt(t, rig, 5, s, out Vector3 dir, out Vector3 lat);
+                CompassGate cg = CompassGate.Attach(g, s);
+                yaw = Mathf.Atan2(-dir.x, -dir.z) * Mathf.Rad2Deg;
+                Lever la = Lever.Create(t, rig.P[5] + dir * (-1.0f * s) + lat * (-0.85f * s), yaw, s, "左罗盘扳手");
+                la.OnUse = delegate { cg.TurnA(); };
+                Lever lb = Lever.Create(t, rig.P[5] + dir * (-1.0f * s) + lat * (0.85f * s), yaw, s, "右罗盘扳手");
+                lb.OnUse = delegate { cg.TurnB(); };
+            }
+
+            // 第 3 关（P8 出口）：潮音浮标 —— 四只浮标依次亮起，按同样顺序逐个触碰。
+            {
+                RuneGate g = GateAt(t, rig, 8, s, out Vector3 dir, out Vector3 lat);
+                Vector3[] slots = new Vector3[4];
+                for (int k = 0; k < 4; k++)
+                    slots[k] = rig.P[8] + dir * (-0.45f * s) + lat * ((k - 1.5f) * 0.82f * s) + Vector3.up * 0.02f;
+                SimonGate.Attach(g, slots, s);
+            }
+
+            // 第 4 关（P12 出口）：雾息门 —— 先把屏息值憋过一半顶开雾门，松口气息会迅速散掉，趁散尽前穿门。
+            {
+                RuneGate g = GateAt(t, rig, 12, s, out Vector3 dir, out Vector3 lat);
+                BreathGate.Attach(g, s);
+            }
+
+            // 第 5 关（P16 出口）：断缆门 —— 三根缆绳分别拴在来路、身侧与门旁，找齐割断后闸门漂开。
+            {
+                RuneGate g = GateAt(t, rig, 16, s, out Vector3 dir, out Vector3 lat);
+                RopeCutGate rg = g.gameObject.AddComponent<RopeCutGate>();
+                rg.Gate = g;
+                rg.Remaining = 3;
+                MakeRopeAnchor(t, rig, 14, -0.95f, 0.1f, s, rg);
+                MakeRopeAnchor(t, rig, 15, 0.95f, -0.1f, s, rg);
+                MakeRopeAnchor(t, rig, 16, -0.85f, -0.35f, s, rg);
+            }
+
+            // 第 6 关（P19 出口）：潮位水闸 —— 三只水位钟各 0~2 格；左/中/右三闸各给相邻两只 +1（模 3），全满开门。
+            {
+                RuneGate g = GateAt(t, rig, 19, s, out Vector3 dir, out Vector3 lat);
+                SluiceGate sg = SluiceGate.Attach(g, s);
+                yaw = Mathf.Atan2(-dir.x, -dir.z) * Mathf.Rad2Deg;
+                string[] names = new string[] { "左水闸", "中水闸", "右水闸" };
+                for (int k = 0; k < 3; k++)
+                {
+                    int idx = k;
+                    Lever lv = Lever.Create(t, rig.P[19] + dir * (-1.0f * s) + lat * ((k - 1) * 0.78f * s), yaw, s, names[k]);
+                    lv.OnUse = delegate { SwitchToast(lv, names[idx]); sg.Turn(idx); };
+                }
+            }
+
+            RestockAt(t, rig, 20, 0.0f, 0.85f, s);
+        }
+
+        static void MakeRopeAnchor(Transform t, ColossusRig rig, int nodeIdx, float latOff, float dirOff, float s, RopeCutGate gate)
+        {
+            Vector3 dir, lat;
+            Frame(rig, nodeIdx, out dir, out lat);
+            Vector3 pos = rig.P[nodeIdx] + dir * (dirOff * s) + lat * (latOff * s) + Vector3.up * 0.02f;
+            GameObject root = new GameObject("RopeAnchor");
+            root.transform.SetParent(t, false);
+            root.transform.position = pos;
+            Prim.Box(root.transform, new Vector3(0f, 0.42f * s, 0f), new Vector3(0.42f * s, 0.84f * s, 0.42f * s), Pal.StoneGiantDark, "AnchorPost");
+            Prim.Sph(root.transform, new Vector3(0f, 0.92f * s, 0f), 0.14f * s, Pal.Bronze, "AnchorRing");
+            GameObject rope = Prim.Cyl(root.transform, new Vector3(0f, 1.12f * s, 0f), 0.045f * s, 1.9f * s, SeaLook.Rope, "Rope");
+            rope.transform.localRotation = Quaternion.Euler(26f, 24f, 8f);
+            Prim.StripColliders(rope);
+            GameObject glow = Prim.Glow(root.transform, new Vector3(0f, 1.10f * s, -0.22f * s), new Vector2(0.46f * s, 0.46f * s), Quaternion.identity, SeaLook.TideOn);
+            RopeAnchor ra = root.AddComponent<RopeAnchor>();
+            ra.Gate = gate;
+            ra.RopeVisual = rope.transform;
+            ra.Glow = glow.GetComponent<Renderer>();
+        }
+
+        // ---------------- 机关（第三幕·天空巨人：光、星序、节拍、潜行） ----------------
+
+        static void BuildActThreePuzzles(Transform t, ColossusRig rig, float s)
         {
             // 八关八道机关：闸门都设在奇数落脚石（1,3,5,7,9,11,13,15）的出口，
             // 符文石板放在机关之后的下一块落脚石（2,4,6,9,10,12,14,16）——必须先过关才能拿到本关符文。
             for (int k = 0; k < 8; k++)
-                RiddleAt(t, rig, ZoneIdx2[k], Riddles[1][k], s);
+                RiddleAt(t, rig, ZoneIdx3[k], Riddles[2][k], s);
 
             float yaw;
 
@@ -448,9 +639,9 @@ namespace Silence
                 gust.CalmTime = 1.7f;
                 gust.LightTime = 3.0f;
                 gust.StrongTime = 2.6f;
-                gust.LightForce = 3.8f;
-                gust.StrongForce = 9.0f;
-                gust.Motes = Trials.WindStreaks(t, center, size, radial, 34, 1.2f);   // 蓝色风纹：只在起风时显示
+                gust.LightForce = 6.0f;
+                gust.StrongForce = 15.0f;
+                gust.Motes = Trials.WindStreaks(t, center, size, radial, 48, 1.35f);   // 蓝色风纹：只在起风时显示
             }
 
             // 第 7 关（P13 出口）：静候门 —— 站定不动约 1 秒，它就把你当成石头
@@ -589,10 +780,15 @@ namespace Silence
             Trials.Restock(t, pos, 210f, 1f);
         }
 
+        static string ActTitle(int act)
+        {
+            return act == 1 ? "第一幕 · 地面巨人" : (act == 2 ? "第二幕 · 海之巨人" : "第三幕 · 天空巨人");
+        }
+
         static string Objective(int act, string word, int stage)
         {
             int have = Mathf.Min(GameState.MatchCount(word), word.Length);
-            string head = act == 1 ? "第一幕 · 地面巨人" : "第二幕 · 天空巨人";
+            string head = ActTitle(act);
             if (have >= word.Length) return head + "   石板已集齐 · 带到额顶祭坛";
             return head + "   石板 " + have + " / " + word.Length;
         }
@@ -600,9 +796,10 @@ namespace Silence
         static void MechanicToast(int act, int st)
         {
             if (st != 0) return;   // 其余各节由碑文给出提示
-            string s = act == 1
-                ? "你已在巨人体内。每节出口都有一道符文闸门 —— 读碑文，想办法把它打开。"
-                : "云上的巨人体内。这里的门认光、认星序、认节拍。读碑文，想办法开门。";
+            string s;
+            if (act == 1) s = "你已在巨人体内。每节出口都有一道符文闸门 —— 读碑文，想办法把它打开。";
+            else if (act == 2) s = "海之巨人的体内。潮汐、罗盘、浮标、雾息、缆绳与水闸 —— 读碑文，想办法开门。";
+            else s = "云上的巨人体内。这里的门认光、认星序、认节拍。读碑文，想办法开门。";
             if (HUD.I != null) HUD.I.StartCoroutine(ToastLater(s, 3.4f));
         }
 
@@ -669,16 +866,54 @@ namespace Silence
     {
         public float LimitY = 57.45f;
         public bool Sky;
+        public bool Sea;
+        public float WaterY = -2.15f;
 
         void Update()
         {
             GameDirector d = GameDirector.I;
             if (d == null || d.PlayerTransform == null || d.Cinematic || d.Paused || d.InMenu) return;
+            // 海之巨人：无论是否已进入体内，掉进海里都会溺水
+            if (Sea && d.PlayerTransform.position.y < WaterY)
+            {
+                d.OnSeaDrown();
+                return;
+            }
             if (!GameState.InsideBody) return;
             if (d.PlayerTransform.position.y < LimitY)
             {
-                if (Sky) d.OnSkyFall();
+                if (Sea) d.OnSeaFall();
+                else if (Sky) d.OnSkyFall();
                 else d.OnFallFail();
+            }
+        }
+    }
+
+    /// <summary>海面浪纹轻微漂移与起伏（纯视觉）。</summary>
+    public class SeaWaves : MonoBehaviour
+    {
+        public Transform[] Strips;
+        public Vector3[] Base;
+        public float[] Phase;
+        public float[] Amp;
+        public float[] Speed;
+
+        void Update()
+        {
+            if (Strips == null) return;
+            float t = Time.time;
+            for (int i = 0; i < Strips.Length; i++)
+            {
+                Transform tr = Strips[i];
+                if (tr == null) continue;
+                Vector3 p = Base[i];
+                float ph = Phase != null ? Phase[i] : 0f;
+                float amp = Amp != null ? Amp[i] : 1f;
+                float sp = Speed != null ? Speed[i] : 0.5f;
+                p.x += Mathf.Sin(t * sp + ph) * amp;
+                p.z += Mathf.Cos(t * sp * 0.7f + ph) * amp * 0.45f;
+                p.y += Mathf.Sin(t * 1.25f + ph) * 0.05f;
+                tr.localPosition = p;
             }
         }
     }

@@ -106,7 +106,7 @@ namespace Silence
         static void SetCar(Transform car, float t, float t1, float t2, float t3)
         {
             if (car == null) return;
-            const float X0 = -46f, LaneZ = 4.3f, ArcX = 10.1f, ArcR = 4.5f, ArcCZ = 8.7f, DriveX = 14.6f, ParkZ = 12.4f;
+            const float X0 = -42f, LaneZ = 4.3f, ArcX = 10.1f, ArcR = 4.5f, ArcCZ = 8.7f, DriveX = 14.6f, ParkZ = 12.4f;
             float x = X0, y = 0.10f, z = LaneZ, rotY = 90f;
             if (t <= t1)
             {
@@ -140,7 +140,7 @@ namespace Silence
         {
             PrologueSetup s = d.World != null ? d.World.GetComponent<PrologueSetup>() : null;
             Transform car = s != null ? s.Car : null;
-            float t1 = 10.5f, t2 = 4.0f, t3 = 2.2f;   // 直线驶来 / 拐进车道 / 停稳
+            float t1 = 11.0f, t2 = 4.0f, t3 = 2.3f;   // 直线驶来 / 拐进车道 / 停稳
 
             Begin();
             d.Cinematic = true;
@@ -161,22 +161,28 @@ namespace Silence
             }
             yield return null;
 
-            // 一：清晨的长街——两侧都是成排的洋房，车从街尾缓缓驶来
-            Vector3 camA0 = new Vector3(-13f, 4.8f, -8.8f);
-            Vector3 camA1 = new Vector3(-8.8f, 3.3f, -6.6f);
-            Cut(d, camA0, new Vector3(-40f, 1.2f, 4.3f), 40f);
+            // 一：清晨的长街——镜头守在无遮挡的马路上，先看一段空街，
+            // 车从画外街尾缓缓驶入镜头，再顺势跟住它；全程没有任何树木挡在前景。
+            Vector3 camA0 = new Vector3(5.0f, 2.05f, 0.65f);
+            Vector3 camA1 = new Vector3(4.1f, 1.90f, 1.00f);
+            Vector3 emptyLook = new Vector3(-15.5f, 1.05f, 16.0f);
+            Cut(d, camA0, emptyLook, 37f);
             if (HUD.I != null) HUD.I.Fade(0f, 2.6f);
-            yield return Wait(1.2f);
+            yield return Wait(0.8f);
             Say("清晨。车沿着住宅区的长街，缓缓驶回来。", 5.2f);
             float t = 0f;
-            while (t < 6.5f && !_skip)
+            const float shotA = 8.2f;
+            while (t < shotA && !_skip)
             {
                 t += Time.deltaTime;
                 SetCar(car, t, t1, t2, t3);
-                float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 6.5f));
+                float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / shotA));
                 d.Cam.CinePos = Vector3.Lerp(camA0, camA1, k);
-                d.Cam.CineLook = (car != null ? car.position : new Vector3(-20f, 0.5f, 4.3f)) + Vector3.up * 0.85f;
-                d.Cam.CineFov = Mathf.Lerp(40f, 36f, k);
+                // 前 2.6 秒镜头看着空街（车还在画外），随后平稳转向驶入画面的车
+                float pick = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - 2.6f) / 1.6f));
+                Vector3 carLook = (car != null ? car.position : new Vector3(-20f, 0.5f, 4.3f)) + Vector3.up * 0.80f;
+                d.Cam.CineLook = Vector3.Lerp(emptyLook, carLook, pick);
+                d.Cam.CineFov = Mathf.Lerp(37f, 34.5f, k);
                 yield return null;
             }
             if (_skip) { SkipIntro(d, car); yield break; }
@@ -216,7 +222,7 @@ namespace Silence
 
             // 四：车窗里的侧影——他没有立刻下车
             Vector3 carPos = car != null ? car.position : new Vector3(14.6f, 0.14f, 12.4f);
-            Vector3 seat = car != null ? car.TransformPoint(new Vector3(-0.42f, 1.15f, -0.34f)) : carPos + Vector3.up * 1.15f;
+            Vector3 seat = car != null ? car.TransformPoint(new Vector3(-0.38f, 1.04f, -0.28f)) : carPos + Vector3.up * 1.04f;
             Vector3 camD0 = new Vector3(10.6f, 1.85f, 11.1f);
             Cut(d, camD0, seat, 30f);
             Say("他没有立刻下车。只是看着那栋房子。", 4.2f);
@@ -457,8 +463,101 @@ namespace Silence
             Finish();
         }
 
-        /// <summary>第二幕开场：云海与悬浮巨人。</summary>
-        public static IEnumerator Act2Start(GameDirector d)
+        /// <summary>第二幕开场：风暴海面与被海水围住的巨人。</summary>
+        public static IEnumerator Act2SeaStart(GameDirector d)
+        {
+            Begin();
+            d.Cinematic = true;
+            d.Cam.Cinematic = true;
+            if (HUD.I != null)
+            {
+                HUD.I.Letterbox(1f);
+                HUD.I.HideAll(true);
+                HUD.I.FadeInstant(1f);
+            }
+
+            Cut(d, new Vector3(82f, 9f, 98f), new Vector3(4f, 34f, 0f), 44f);
+            if (HUD.I != null) HUD.I.Fade(0f, 3.4f);
+            Say("海面上的巨人，像一座被潮水遗忘的岛。", 4.8f);
+            yield return Shot(d, new Vector3(82f, 9f, 98f), new Vector3(64f, 12f, 76f),
+                new Vector3(4f, 34f, 0f), new Vector3(6f, 40f, 0f), 9f, 44f, 39f);
+            yield return Wait(2.6f);
+
+            Cut(d, new Vector3(42f, 4.5f, 58f), new Vector3(0f, 46f, 2f), 40f);
+            Say("它不呼吸。海替它呼吸。", 4.0f);
+            yield return Shot(d, new Vector3(42f, 4.5f, 58f), new Vector3(32f, 6.5f, 46f),
+                new Vector3(0f, 46f, 2f), new Vector3(0f, 52f, 2f), 7f, 40f, 36f);
+            yield return Wait(1.0f);
+
+            d.Cinematic = false;
+            d.Cam.Cinematic = false;
+            if (HUD.I != null)
+            {
+                HUD.I.Letterbox(0f);
+                HUD.I.HideAll(false);
+            }
+            Finish();
+        }
+
+        /// <summary>第二幕幕终：ADRIFT 被拼出来，海面退开一线。</summary>
+        public static IEnumerator ActSeaEnd(GameDirector d)
+        {
+            ColossusRig rig = Rig(d);
+            Vector3 altar = rig != null ? rig.AltarSpot : new Vector3(2f, 89f, -9.7f);
+            Vector3 head = rig != null ? rig.HeadTop : new Vector3(2f, 93f, -8.5f);
+            float cs = rig != null ? rig.Scale : 1.14f;
+
+            Begin();
+            d.Cinematic = true;
+            d.Cam.Cinematic = true;
+            if (HUD.I != null)
+            {
+                HUD.I.Letterbox(1f);
+                HUD.I.HideAll(true);
+            }
+            if (AudioDirector.I != null) AudioDirector.I.Rumble(1f);
+
+            Vector3 close0 = altar + new Vector3(2.6f * cs, 1.25f * cs, -4.4f * cs);
+            Vector3 close1 = altar + new Vector3(1.9f * cs, 1.9f * cs, -3.1f * cs);
+            Cut(d, close0, altar + Vector3.up * 1.1f * cs, 34f);
+            float t = 0f;
+            while (t < 3.2f && !_skip)
+            {
+                t += Time.deltaTime;
+                float k = Mathf.Clamp01(t / 3.2f);
+                Pal.SetRuneLevel(k * 1.25f, new Color(0.35f, 0.86f, 1f));
+                d.Cam.CinePos = Vector3.Lerp(close0, close1, k);
+                d.Cam.CineLook = altar + Vector3.up * 1.1f * cs;
+                d.Cam.CineFov = Mathf.Lerp(34f, 28f, k);
+                yield return null;
+            }
+
+            Say("ADRIFT。词被拼完了。", 4.2f);
+            yield return Wait(2.6f);
+
+            if (!_skip && HUD.I != null)
+            {
+                HUD.I.Flash(new Color(0.55f, 0.92f, 1f), 0.42f);
+                if (d.Cam != null) d.Cam.Shake(0.09f, 0.12f);
+                yield return Wait(0.08f);
+                HUD.I.Flash(new Color(1f, 1f, 1f), 0.55f);
+                yield return Wait(0.07f);
+                HUD.I.Flash(new Color(0f, 0f, 0f), 0.9f);
+                yield return Wait(0.5f);
+            }
+
+            Vector3 pull0 = altar + new Vector3(2.4f * cs, 1.6f * cs, -4.6f * cs);
+            Cut(d, pull0, head, 36f);
+            if (d.Cam != null) d.Cam.Shake(0.35f, 2.2f);
+            Say("海面退开一线，像在给谁让路。", 4.6f);
+            yield return Shot(d, pull0, new Vector3(34f * cs, 30f * cs, -58f * cs), head, new Vector3(0f, 38f * cs, 0f), 9.5f, 36f, 52f);
+            yield return Wait(2.8f);
+
+            Finish();
+        }
+
+        /// <summary>第三幕开场：云海与悬浮巨人（原天空巨人）。</summary>
+        public static IEnumerator Act3Start(GameDirector d)
         {
             Begin();
             d.Cinematic = true;
