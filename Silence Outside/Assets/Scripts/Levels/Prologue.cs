@@ -242,7 +242,7 @@ namespace Silence
             Prim.Sph(t, p + new Vector3(0.08f, trunkH + r * 0.85f, 0.10f), r * 0.62f, _leafB, "Canopy");
         }
 
-        // ---------------- 埃德加宅 ----------------
+        // ---------------- 卡琳宅 ----------------
 
         static void BuildHouse(Transform t, PrologueSetup s)
         {
@@ -841,20 +841,20 @@ namespace Silence
 
         // ---------------- 车 ----------------
 
-        /// <summary>免费 CC0 复古未来主义车模（grab3d.com · Atomic Age Car）：原子时代泡泡座舱、尾鳍与火箭尾灯。</summary>
+        /// <summary>免费 CC0 复古跑车（grab3d.com · 1960s Sports Car）：长车头快背双门跑车、四圆尾灯、镀铬轮毂。</summary>
         static GameObject BuildCar(Transform t)
         {
             GameObject car = new GameObject("Car");
             car.transform.SetParent(t, false);
 
-            GameObject prefab = Resources.Load<GameObject>("Cars/AtomicAgeCar/atomic-age-car");
+            GameObject prefab = Resources.Load<GameObject>("Cars/ClassicSportsCar/classic-sports-car");
             GameObject model = null;
             if (prefab != null)
             {
                 GameObject visual = new GameObject("CarVisual");
                 visual.transform.SetParent(car.transform, false);
                 model = Object.Instantiate(prefab, visual.transform, false);
-                model.name = "AtomicAgeCarModel";
+                model.name = "ClassicSportsCarModel";
                 model.transform.localPosition = Vector3.zero;
                 model.transform.localRotation = Quaternion.identity;
                 model.transform.localScale = Vector3.one;
@@ -867,7 +867,7 @@ namespace Silence
                 {
                     GameObject hl = new GameObject("Headlight");
                     hl.transform.SetParent(car.transform, false);
-                    hl.transform.localPosition = new Vector3(s * 0.58f, 0.70f, 2.02f);
+                    hl.transform.localPosition = new Vector3(s * 0.62f, 0.66f, 2.12f);
                     hl.transform.localRotation = Quaternion.Euler(2f, s * -2f, 0f);
                     Light l = hl.AddComponent<Light>();
                     l.type = LightType.Spot;
@@ -877,12 +877,12 @@ namespace Silence
                     l.intensity = 0.35f;
                     l.shadows = LightShadows.None;
                 }
-                // 车尾火箭喷口的红色微光
+                // 车尾四圆灯的红色微光
                 for (int s = -1; s <= 1; s += 2)
                 {
                     GameObject tail = new GameObject("TailLight");
                     tail.transform.SetParent(car.transform, false);
-                    tail.transform.localPosition = new Vector3(s * 0.36f, 0.72f, -2.12f);
+                    tail.transform.localPosition = new Vector3(s * 0.42f, 0.68f, -2.14f);
                     Light l = tail.AddComponent<Light>();
                     l.type = LightType.Point;
                     l.color = new Color(1f, 0.28f, 0.18f);
@@ -908,7 +908,9 @@ namespace Silence
             }
 
             // 车内的詹姆斯：直接用主角的写实模型摆成坐姿驾驶，替换掉原来粗糙的方块剪影
-            GameObject drv = CarDriverBuilder.Build(car.transform, new Vector3(-0.38f, -0.10f, -0.28f));
+            // 座舱是浅舱（车顶 1.30m、座椅面约 0.78m），驾驶员按 0.78m 高摆在座椅上，
+            // 头顶 1.15m 低于车顶、双手在仪表台上方、双脚收在舱内，不再穿出车体
+            GameObject drv = CarDriverBuilder.Build(car.transform, new Vector3(-0.32f, 0.37f, -0.40f));
 
             // 仪表微光与读数（为结局留的伏笔）
             GameObject readout = new GameObject("SeedReadout");
@@ -1047,13 +1049,14 @@ namespace Silence
 
         static void ApplyRetroCarMaterials(GameObject model)
         {
-            Texture2D baseCol = Resources.Load<Texture2D>("Cars/AtomicAgeCar/body_basecolor");
-            Texture2D bodyNrm = Resources.Load<Texture2D>("Cars/AtomicAgeCar/body_normal");
-            Texture2D bodyMetal = Resources.Load<Texture2D>("Cars/AtomicAgeCar/body_metal");
-            Texture2D tireCol = Resources.Load<Texture2D>("Cars/AtomicAgeCar/tire_color");
-            Texture2D tireNrm = Resources.Load<Texture2D>("Cars/AtomicAgeCar/tire_normal");
+            const string carRoot = "Cars/ClassicSportsCar/";
+            Texture2D baseCol = Resources.Load<Texture2D>(carRoot + "body_basecolor");
+            Texture2D bodyNrm = Resources.Load<Texture2D>(carRoot + "body_normal");
+            Texture2D bodyMetal = Resources.Load<Texture2D>(carRoot + "body_metal");
+            Texture2D tireCol = Resources.Load<Texture2D>(carRoot + "tire_color");
+            Texture2D tireNrm = Resources.Load<Texture2D>(carRoot + "tire_normal");
 
-            Material body = RetroCarLit(baseCol, bodyNrm, bodyMetal, 0.55f);
+            Material body = RetroCarLit(baseCol, bodyNrm, bodyMetal, 0.62f);
             Material tire = RetroCarLit(tireCol, tireNrm, null, 0.22f);
             Material chrome = RetroCarLit(null, null, null, 0.86f);
             if (chrome.HasProperty("_Color")) chrome.SetColor("_Color", new Color(0.78f, 0.80f, 0.84f));
@@ -1103,10 +1106,11 @@ namespace Silence
             }
             if (metal != null)
             {
+                // 金属度贴图只提供金属通道（JPEG 无 alpha），光泽用传入的 gloss 统一控制
                 m.SetTexture("_MetallicGlossMap", metal);
                 m.EnableKeyword("_METALLICGLOSSMAP");
                 if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 1f);
-                if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", 1f);
+                if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", gloss);
             }
             else if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", gloss);
             return m;

@@ -1,0 +1,14 @@
+音乐来源（原型/毕业设计演示用；正式发行前请替换为已获授权的版本）
+================================================================
+
+1. solveig_song.mp3
+   曲目：Edvard Grieg - Peer Gynt Suite No.2, Op.55: IV. Solveig's Song（索尔维格之歌）
+   演奏：Eiji Oue / Minnesota Orchestra（专辑 Reveries）
+   来源：网易云音乐（曲目 ID 29600151），128 kbps MP3，332 秒
+   用途：终章 / 结尾过场动画背景音乐（循环播放）
+
+2. heart_and_soul.mp3
+   曲目：Heart and Soul（Hoagy Carmichael / Frank Loesser，1938）
+   演奏：Hoagy Carmichael（Remastered 版）
+   来源：网易云音乐（曲目 ID 1402953315），128 kbps MP3，183 秒
+   用途：主菜单 → 序章开场/院子 背景音乐（循环，直到开门进屋过场时淡出）

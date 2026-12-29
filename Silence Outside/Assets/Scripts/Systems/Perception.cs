@@ -151,7 +151,9 @@ namespace Silence
             float delta = source * ZoneMult * dampen - recovery;
             Value = Mathf.Clamp(Value + delta * dt, 0f, 100f);
 
-            if (_p.JumpedThisFrame) Value = Mathf.Clamp(Value + 15f, 0f, 100f);
+            // 铃响的 2.5 秒内警戒条完全不涨（连跳跃的惊扰也不计入）
+            bool bellFreeze = Toolbelt.I != null && Toolbelt.I.BellActive;
+            if (_p.JumpedThisFrame && !bellFreeze) Value = Mathf.Clamp(Value + 15f, 0f, 100f);
 
             int st = Value >= 100f ? 2 : (Value >= 70f ? 1 : 0);
             if (st != _lastState)

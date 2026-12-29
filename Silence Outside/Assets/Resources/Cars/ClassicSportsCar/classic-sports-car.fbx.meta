@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: Xi5O4Xz/Bi1eZuyUa2UERmWXU1Kw5+u/6DHor+ZsiBZCtdYPSvZBj5U=
+guid: DnNNvS+rWi82iJQ6BFONKKVSXv0vDRaEBNe4k4HDjSromU42CGf0SGU=
 ModelImporter:
   serializedVersion: 22361
   internalIDToNameTable: []
@@ -45,16 +45,16 @@ ModelImporter:
     lODScreenPercentages: []
     globalScale: 1
     meshCompression: 0
-    totalVerticesCount: 13011
-    totalTrianglesCount: 15482
+    totalVerticesCount: 15800
+    totalTrianglesCount: 18555
     addColliders: 0
     useSRGBMaterialColor: 1
     sortHierarchyByName: 1
     importPhysicalCameras: 1
     importVisibility: 1
-    importBlendShapes: 1
-    importCameras: 1
-    importLights: 1
+    importBlendShapes: 0
+    importCameras: 0
+    importLights: 0
     nodeNameCollisionStrategy: 1
     fileIdsGeneration: 2
     swapUVChannels: 0
@@ -95,41 +95,41 @@ ModelImporter:
     virtualGeometryPlatformSettings: []
     selectedVGMeshes:
     - index: 0
-      meshName: atomic-age-car_body
+      meshName: 1960s-sports-car_body
       meshGeometryBuffer: 0
     - index: 1
-      meshName: atomic-age-car_wheel_fl
+      meshName: 1960s-sports-car_wheel_fl
       meshGeometryBuffer: 0
     - index: 2
-      meshName: atomic-age-car_wheel_fr
+      meshName: 1960s-sports-car_wheel_fr
       meshGeometryBuffer: 0
     - index: 3
-      meshName: atomic-age-car_wheel_rl
+      meshName: 1960s-sports-car_wheel_rl
       meshGeometryBuffer: 0
     - index: 4
-      meshName: atomic-age-car_wheel_rr
+      meshName: 1960s-sports-car_wheel_rr
       meshGeometryBuffer: 0
     - index: 5
-      meshName: atomic-age-car_windows
+      meshName: 1960s-sports-car_windows
       meshGeometryBuffer: 0
     supportVGMeshes:
     - index: 0
-      meshName: atomic-age-car_body
+      meshName: 1960s-sports-car_body
       meshGeometryBuffer: 0
     - index: 1
-      meshName: atomic-age-car_wheel_fl
+      meshName: 1960s-sports-car_wheel_fl
       meshGeometryBuffer: 0
     - index: 2
-      meshName: atomic-age-car_wheel_fr
+      meshName: 1960s-sports-car_wheel_fr
       meshGeometryBuffer: 0
     - index: 3
-      meshName: atomic-age-car_wheel_rl
+      meshName: 1960s-sports-car_wheel_rl
       meshGeometryBuffer: 0
     - index: 4
-      meshName: atomic-age-car_wheel_rr
+      meshName: 1960s-sports-car_wheel_rr
       meshGeometryBuffer: 0
     - index: 5
-      meshName: atomic-age-car_windows
+      meshName: 1960s-sports-car_windows
       meshGeometryBuffer: 0
   tangentSpace:
     normalSmoothAngle: 60
@@ -140,7 +140,7 @@ ModelImporter:
     blendShapeNormalImportMode: 1
     normalSmoothingSource: 0
   referencedClips: []
-  importAnimation: 1
+  importAnimation: 0
   overrideDefaultPose: 0
   humanDescription:
     serializedVersion: 3

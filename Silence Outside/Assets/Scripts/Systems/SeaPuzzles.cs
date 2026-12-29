@@ -296,14 +296,14 @@ namespace Silence
     // ---------------- 第 4 关：雾息门（憋气冲门） ----------------
 
     /// <summary>
-    /// 雾息门：先把屏息值憋到阈值以上，雾门会被气息顶开；松开 Q 后屏息值迅速回落，
-    /// 必须在气息散尽前（回落到 KeepThreshold 之前）穿过闸门。
+    /// 雾息门：屏息值（憋气条）涨到 OpenThreshold（65%）以上，雾门被气息顶开；
+    /// 气息回落到 KeepThreshold（50%）以下时雾门立刻重新合上，趁气息还足时穿过闸门。
     /// </summary>
     public class BreathGate : MonoBehaviour
     {
         public RuneGate Gate;
-        public float OpenThreshold = 55f;
-        public float KeepThreshold = 10f;
+        public float OpenThreshold = 65f;
+        public float KeepThreshold = 50f;
         public float PassedZ = 0.65f;
         bool _latched;
         bool _wasOpen;
@@ -341,7 +341,7 @@ namespace Silence
                     if (!_firstOpen)
                     {
                         _firstOpen = true;
-                        if (HUD.I != null) HUD.I.Toast("雾门被你的气息顶开了 —— 趁气息散尽前穿过去！", 3.2f);
+                        if (HUD.I != null) HUD.I.Toast("雾门被你的气息顶开了 —— 趁气息还足，快穿过去！", 3.2f);
                     }
                 }
             }
@@ -349,7 +349,7 @@ namespace Silence
             {
                 _wasOpen = false;
                 Gate.SetOpen(false);
-                if (HUD.I != null) HUD.I.Toast("气息散了 —— 再憋久一点", 2.2f);
+                if (HUD.I != null) HUD.I.Toast("气息落到一半 —— 雾门又合上了，再憋回去！", 2.2f);
             }
             if (_bands != null)
             {

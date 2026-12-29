@@ -51,7 +51,7 @@ namespace Silence
                 "海水就在脚下。别往下看。",
                 "三枚罗盘在潮雾里各自打转。",
                 "四只潮音浮标，记住它们亮起的次序。",
-                "雾门只认胸口那口气。",
+                "雾门只认胸口那口气 —— 得憋到六成半以上，它才松口。",
                 "三根缆绳把门拴在海底。",
                 "三只水位钟，要让它们一起涨满。" },
             new string[] {
@@ -78,7 +78,7 @@ namespace Silence
                 "碑文：潮水每六拍退一次，只退两拍；退潮时，门才肯松口。",
                 "碑文：三枚罗盘的针要指向同一个方向；左扳手转前两枚，右扳手转后两枚，每次只挪四分之一圈。",
                 "碑文：四只浮标会依次亮起；先在暗处记住它们醒来的顺序，再按同样的顺序把它们逐个唤醒。",
-                "碑文：把一口气憋到过半，雾门才松开；可一松口气息退得很快 —— 趁它散尽前穿过去。",
+                "碑文：把一口气憋到六成半以上，雾门才肯松开；气息只要落到一半，它立刻合上 —— 趁气息还足时穿过去。",
                 "碑文：三根缆绳把它拴在海底：一根在来路上，一根在身侧，一根在门旁。找到并割断它们，门才会漂开。",
                 "碑文：左水闸给第一、二只水位钟添一格，中水闸给第二、三只添一格，右水闸给第三、一只添一格；让三只钟都涨到最满。" },
             new string[] {
@@ -111,7 +111,7 @@ namespace Silence
             Transform t = root.transform;
 
             BuildEnvironment(t, act);
-            ColossusRig rig = Colossus.Build(t, s, sky || sea, null);
+            ColossusRig rig = Colossus.Build(t, s, sky || sea, null, sky, sea);   // 冰晶只在天空巨人出现，海之巨人不要
             setup.Rig = rig;
             d.Player.KillY = sky ? -55f : (sea ? -60f : -400f);
 
@@ -201,11 +201,15 @@ namespace Silence
             setup.Spawn = rig.Spawn;
             setup.SpawnYaw = rig.SpawnYaw;
 
-            // 掉到胸腔地板（摔倒地上）→ 显示失败并回到上一存档点；
-            // 天空巨人（第二幕）改为直接穿过躯体坠出巨人体外再失败。
+            // 掉进体内底层：地面巨人陷进沼泽、海之巨人落进海水溺水、天空巨人直接镂空坠落。
+            // 限制高度贴合各幕的水面/沼泽表面：脚一没进去就开始播下沉动画。
             AbyssGuard guard = new GameObject("AbyssGuard").AddComponent<AbyssGuard>();
             guard.transform.SetParent(t, false);
-            guard.LimitY = 57.08f * s;
+            guard.LimitY = (sea ? 57.16f : (sky ? 57.08f : 57.0f)) * s;
+
+            // 镜头贴地限制：去掉看不见的避障地板后，保证镜头不会钻到沼泽 / 海水表面以下
+            if (GameDirector.I != null && GameDirector.I.Cam != null)
+                GameDirector.I.Cam.FloorY = sky ? -9999f : (sea ? 57.45f : 57.25f) * s;
             guard.Sky = sky;
             guard.Sea = sea;
             guard.WaterY = GameDirector.SeaWaterY;
@@ -251,8 +255,9 @@ namespace Silence
                 Env.Dust(t, new Vector3(0f, 42f, 0f), new Vector3(280f, 110f, 280f), 120, 0.03f, 0.2f, new Color(0.76f, 0.88f, 0.96f, 0.36f));
 
                 // 海面
-                Material seaMat = Pal.Lit(new Color(0.032f, 0.135f, 0.19f), 0.88f, 0.16f);
-                Prim.Box(t, new Vector3(0f, GameDirector.SeaWaterY - 0.9f, 0f), new Vector3(1100f, 1.8f, 1100f), seaMat, "SeaSurface");
+                Material seaMat = Pal.TransparentLit(new Color(0.030f, 0.130f, 0.185f), 0.84f, 0.90f, 0.12f);
+                GameObject seaSurf = Prim.Box(t, new Vector3(0f, GameDirector.SeaWaterY - 0.9f, 0f), new Vector3(1100f, 1.8f, 1100f), seaMat, "SeaSurface");
+                Prim.NoCollider(seaSurf);   // 海面不能承托玩家：掉下去要真的沉进海里溺水，而不是站在水面上
                 // 起伏的浪纹
                 GameObject waves = new GameObject("SeaWaves");
                 waves.transform.SetParent(t, false);
@@ -484,7 +489,7 @@ namespace Silence
                 SimonGate.Attach(g, slots, s);
             }
 
-            // 第 4 关（P12 出口）：雾息门 —— 先把屏息值憋过一半顶开雾门，松口气息会迅速散掉，趁散尽前穿门。
+            // 第 4 关（P12 出口）：雾息门 —— 屏息值憋到 65% 以上顶开雾门，降到 50% 立刻合上，趁气息还足时穿门。
             {
                 RuneGate g = GateAt(t, rig, 12, s, out Vector3 dir, out Vector3 lat);
                 BreathGate.Attach(g, s);
@@ -515,7 +520,36 @@ namespace Silence
                 }
             }
 
+            // 石子机关：P3 出口的青蓝石闸 —— 必须用石子砸进 P3 上的石臼（旁边有静石可补石子）
+            StoneGateAt(t, rig, 3, -0.55f, -0.62f, 3, 0.72f, -0.45f, s);
+
             RestockAt(t, rig, 20, 0.0f, 0.85f, s);
+        }
+
+        /// <summary>
+        /// 青蓝色石闸：装在 idx 节点的出口，必须把石子掷进同一块落脚石上的石臼才会打开。
+        /// 附近再放一块静石（restockNode 节点），保证石子不会用尽而卡关。
+        /// </summary>
+        static void StoneGateAt(Transform t, ColossusRig rig, int idx, float latOff, float dirOff,
+            int restockNode, float restockLat, float restockDir, float s)
+        {
+            Vector3 dir, lat;
+            RuneGate g = GateAt(t, rig, idx, s, out dir, out lat);
+            // 青蓝色光幕，和关卡出口的橙色闸门区分开
+            Material curtainMat = Pal.GlowMat(new Color(0.42f, 0.82f, 1f, 0.86f), 1.3f, true);
+            if (g.Curtain != null)
+                for (int i = 0; i < g.Curtain.Length; i++)
+                    if (g.Curtain[i] != null) g.Curtain[i].sharedMaterial = curtainMat;
+            if (g.Lamp != null) g.Lamp.color = new Color(0.45f, 0.82f, 1f);
+
+            StoneGate sg = g.gameObject.AddComponent<StoneGate>();
+            sg.Gate = g;
+
+            Vector3 ppos = rig.P[idx] + dir * (dirOff * s) + lat * (latOff * s) + Vector3.up * 0.02f;
+            StonePlate plate = StonePlate.Create(t, ppos, s);
+            plate.OnPressed = delegate { sg.Open(); };
+
+            RestockAt(t, rig, restockNode, restockLat, restockDir, s);
         }
 
         static void MakeRopeAnchor(Transform t, ColossusRig rig, int nodeIdx, float latOff, float dirOff, float s, RopeCutGate gate)
@@ -697,6 +731,10 @@ namespace Silence
                 }
                 sg.SetPillars(pillars, slots);
             }
+
+            // 石子机关：P4 出口与 P8 出口各一道青蓝石闸 —— 掷石子砸进石臼才会打开
+            StoneGateAt(t, rig, 4, 0.62f, -0.72f, 3, -0.72f, -0.10f, s);
+            StoneGateAt(t, rig, 8, 0.65f, -0.65f, 8, -0.72f, -0.45f, s);
 
             RestockAt(t, rig, 16, 0.0f, 0.85f, s);
         }
@@ -912,7 +950,8 @@ namespace Silence
             if (!GameState.InsideBody) return;
             if (d.PlayerTransform.position.y < LimitY)
             {
-                if (Sea) d.OnSeaFall();
+                // 海之巨人体内底部就是海水：一踩进去直接溺水；天空巨人镂空坠落；地面巨人陷进沼泽
+                if (Sea) d.OnSeaDrown();
                 else if (Sky) d.OnSkyFall();
                 else d.OnFallFail();
             }

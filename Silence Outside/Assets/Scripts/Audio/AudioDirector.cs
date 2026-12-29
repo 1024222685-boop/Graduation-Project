@@ -11,6 +11,7 @@ namespace Silence
         AudioSource _ambB;
         AudioSource _drone;
         AudioSource _sfx;
+        AudioSource _music;
 
         AudioClip _stepStone;
         AudioClip _stepMetal;
@@ -29,6 +30,11 @@ namespace Silence
         float _ambTargetB = 0.0f;
         float _droneTarget = 0.0f;
 
+        float _musicTargetVol;
+        float _musicFadeSpeed = 1f;
+        const string MusicSolveig = "Music/solveig_song";
+        const string MusicHeartAndSoul = "Music/heart_and_soul";
+
         public float Master = 1f;
 
         void Awake()
@@ -39,6 +45,8 @@ namespace Silence
             _drone = MakeSource("Drone", true);
             _sfx = MakeSource("Sfx", false);
             _sfx.spatialBlend = 0f;
+            _music = MakeSource("Music", true);
+            _music.volume = 0f;
 
             _ambA.clip = BuildWind(1f, 6f);
             _ambB.clip = BuildCaveAir(1.4f, 9f);
@@ -83,6 +91,54 @@ namespace Silence
             _ambA.volume = Mathf.Lerp(_ambA.volume, _ambTargetA * Master, k);
             _ambB.volume = Mathf.Lerp(_ambB.volume, _ambTargetB * Master, k);
             _drone.volume = Mathf.Lerp(_drone.volume, _droneTarget * Master, k);
+
+            if (_music != null)
+            {
+                _music.volume = Mathf.MoveTowards(_music.volume, _musicTargetVol * Master, _musicFadeSpeed * Time.unscaledDeltaTime);
+                if (_musicTargetVol <= 0.0001f && _music.volume <= 0.0005f && _music.isPlaying) _music.Stop();
+            }
+        }
+
+        // ---------------- 背景音乐 ----------------
+
+        /// <summary>主菜单 / 序章背景乐《Heart and Soul》：同一首正在播时不重头开始，保证跨主菜单→序章不断。</summary>
+        public void PlayHeartAndSoul(bool fadeIn = true)
+        {
+            PlayMusicClip(MusicHeartAndSoul, 0.50f, fadeIn ? 1.2f : 0.01f);
+        }
+
+        /// <summary>结尾过场动画背景乐：格里格《索尔维格之歌》。</summary>
+        public void PlayEndingMusic()
+        {
+            PlayMusicClip(MusicSolveig, 0.62f, 1.4f);
+        }
+
+        /// <summary>淡出当前背景音乐（例如开门进屋过场时让 Heart and Soul 停下）。</summary>
+        public void FadeMusicOut(float seconds)
+        {
+            if (_music == null) return;
+            _musicTargetVol = 0f;
+            _musicFadeSpeed = Mathf.Max(0.03f, _music.volume / Mathf.Max(0.05f, seconds));
+        }
+
+        void PlayMusicClip(string res, float vol, float fade)
+        {
+            if (_music == null) return;
+            AudioClip c = Resources.Load<AudioClip>(res);
+            if (c == null) return;
+            if (_music.clip == c && _music.isPlaying)
+            {
+                // 已经在播同一首：不重播、不截断，只把目标音量抬回来
+                _musicTargetVol = vol;
+                _musicFadeSpeed = Mathf.Max(0.03f, Mathf.Abs(_music.volume - vol) / Mathf.Max(0.05f, fade));
+                return;
+            }
+            _music.clip = c;
+            _music.loop = true;
+            _music.volume = 0f;
+            _musicTargetVol = vol;
+            _musicFadeSpeed = Mathf.Max(0.03f, vol / Mathf.Max(0.05f, fade));
+            _music.Play();
         }
 
         public void Ambience(float wind, float air, float drone)

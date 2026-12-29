@@ -82,7 +82,7 @@ namespace Silence
             else if (v >= 21 && v <= 28) where = "第三幕 · 天空巨人 · 第 " + (v - 20) + " 关";
             else if (v >= 11 && v <= 16) where = "第一幕 · 地面巨人 · 第 " + (v - 10) + " 节";
             else if (v == (int)StageId.Ending || v == (int)StageId.Complete) where = "终章";
-            else where = "序章 · 埃德加宅";
+            else where = "序章 · 卡琳宅";
             string tail = string.IsNullOrEmpty(d.savedAt) ? "" : "    " + d.savedAt;
             return where + tail;
         }

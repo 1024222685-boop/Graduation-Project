@@ -69,7 +69,7 @@ namespace Silence
             Text sub = UIRoot.Label(root, "沉  默  之  外", 34, AccentCol,
                 TextAnchor.UpperLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(92f, -212f), new Vector2(700f, 46f));
 
-            UIRoot.Label(root, "第 41 号观测样本  ·  清晨  ·  埃德加宅", 19, DimCol,
+            UIRoot.Label(root, "第 41 号观测样本  ·  清晨  ·  卡琳宅", 19, DimCol,
                 TextAnchor.UpperLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(94f, -264f), new Vector2(760f, 28f));
 
             _mainButtons = UIRoot.Rect(root, "Buttons", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(88f, -330f), new Vector2(440f, 420f));

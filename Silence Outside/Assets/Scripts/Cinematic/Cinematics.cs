@@ -188,7 +188,7 @@ namespace Silence
             if (_skip) { SkipIntro(d, car); yield break; }
 
             // 二：贴着车道跟拍——车在两边都是房子的街上继续驶近
-            Say("前面就是埃德加宅。", 3.6f);
+            Say("前面就是卡琳宅。", 3.6f);
             while (t < t1 && !_skip)
             {
                 t += Time.deltaTime;
@@ -240,7 +240,7 @@ namespace Silence
             Cut(d, standCam, lookD, 40f);
             if (HUD.I != null) HUD.I.Fade(0f, 1.8f);
             yield return Wait(2.0f);
-            Say("埃德加宅。卡琳在屋里等他。", 4.0f);
+            Say("卡琳宅。卡琳在屋里等他。", 4.0f);
             yield return Shot(d, standCam, standCam + new Vector3(1.0f, -0.3f, 1.2f), lookD, lookD, 3.8f, 40f, 36f);
 
             SkipIntro(d, car);
@@ -689,7 +689,12 @@ namespace Silence
             EndingSetup es = EndingBuilder.Build(d);
             d.World = es.transform;
             d.ApplyEnvironment(StageId.Ending);
-            if (AudioDirector.I != null) AudioDirector.I.Ambience(0.85f, 0.12f, 0.32f);
+            if (AudioDirector.I != null)
+            {
+                AudioDirector.I.Ambience(0.85f, 0.12f, 0.32f);
+                // 结尾过场动画：格里格《索尔维格之歌》
+                AudioDirector.I.PlayEndingMusic();
+            }
             yield return null;
 
             // 一：一片黄沙中隐约露出一些楼房的废墟（无旁白）

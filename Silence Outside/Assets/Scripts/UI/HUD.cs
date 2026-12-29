@@ -248,7 +248,7 @@ namespace Silence
 
         static string ControlsText()
         {
-            return "WASD 移动     Shift 疾行\nCtrl / C 蹲伏    空格 跳跃 / 攀爬\nE 拾取 · 交互     Q 屏息\nF 静默铃     G 投石\nR 回到检查点     F5 快速保存\nEsc 菜单     F1 说明";
+            return "WASD 移动     Shift 疾行\nCtrl / C 蹲伏    空格 跳跃 / 攀爬\nE 拾取 · 交互     Q 屏息\nF 静默铃（警戒停滞 2.5 秒）     G 投石     H 药膏回血\nR 回到检查点     F5 快速保存\nEsc 菜单     F1 说明";
         }
 
         /// <summary>过场进行中显示「空格 跳过」提示。</summary>
@@ -284,11 +284,16 @@ namespace Silence
             }
         }
 
-        public void SetTools(int bells, int stones, float bellTimer)
+        public void SetTools(int bells, int stones, float bellTimer, int heals, bool show = true)
         {
             if (_tools == null) return;
-            string s = "铃 ×" + bells + "    石子 ×" + stones;
-            if (bellTimer > 0f) s += "    静默 " + Mathf.CeilToInt(bellTimer) + "s";
+            if (!show)
+            {
+                if (_tools.text.Length > 0) _tools.text = "";
+                return;
+            }
+            string s = "铃 ×" + bells + "    石子 ×" + stones + "    药膏 ×" + heals;
+            if (bellTimer > 0f) s += "    静默 " + bellTimer.ToString("0.0") + "s";
             _tools.text = s;
             Color c = _tools.color;
             c.a = Mathf.MoveTowards(c.a, 0.82f, 2f * Time.unscaledDeltaTime);

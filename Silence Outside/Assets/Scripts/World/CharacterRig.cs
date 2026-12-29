@@ -29,6 +29,7 @@ namespace Silence
         const string FallKey = "fall";
         const string CrouchWalkKey = "crouchwalk";
         const string DriveKey = "drive";
+        const string DrownKey = "drown";
 
         Transform _fit;
         Transform _model;
@@ -39,6 +40,11 @@ namespace Silence
         Vector3 _modelRestPos;
         Quaternion _rootRestRot, _modelRestRot;
         float _baseScale = 1f;
+        float _fitYaw;
+        float _yawFix, _yawFixTarget;
+        readonly Dictionary<string, float> _clipYawFix = new Dictionary<string, float>();
+        Transform _lThigh, _rThigh, _lArm, _rArm;
+        Vector3 _restHipLat, _restShoulderLat;
         Material _bodyMat, _silverBodyMat;
         Animation _anim;
         string _state = "";
@@ -77,6 +83,7 @@ namespace Silence
 
             // 用脚趾相对脚跟的朝向判断模型正面，把正面摆到 +Z
             float faceYaw = ComputeFaceYaw();
+            _fitYaw = faceYaw;
 
             // 按绑定姿态的包围盒把角色缩放到目标身高，并让脚底落在 Root 原点
             Bounds b;
@@ -339,6 +346,13 @@ namespace Silence
                 return;
             }
             Ready = true;
+            // 记录绑定姿态下骨盆/肩部的横向朝向，用来量出每个动作是否把身体带偏了
+            _lThigh = FindDeep(instance.transform, "Bip01 L Thigh");
+            _rThigh = FindDeep(instance.transform, "Bip01 R Thigh");
+            _lArm = FindDeep(instance.transform, "Bip01 L UpperArm");
+            _rArm = FindDeep(instance.transform, "Bip01 R UpperArm");
+            _restHipLat = LateralDir(_lThigh, _rThigh);
+            _restShoulderLat = LateralDir(_lArm, _rArm);
             if (_anim.GetClip(IdleKey) != null)
             {
                 // 先采样待机动作得到自然站姿，再在它的基础上烘焙詹姆斯的跳跃 / 坠落动画，
@@ -355,6 +369,7 @@ namespace Silence
                     }
                 }
                 _dynamicGround = groundAlign;
+                _groundAlign = groundAlign;
                 _feetRenderers = instance.GetComponentsInChildren<Renderer>(true);
                 if (groundAlign)
                 {
@@ -363,14 +378,94 @@ namespace Silence
                     ComputeGroundOffsets(instance);
                     _anim.GetClip(IdleKey).SampleAnimation(instance, 0.4f);
                 }
+                ComputeClipYawFixes(instance);
                 _anim.Play(IdleKey);
                 _state = IdleKey;
+                _yawFix = _yawFixTarget = YawFixFor(IdleKey);
             }
+        }
+
+        // ---------------- 朝向修正：动作把身体转向一侧时自动掰回正前方 ----------------
+
+        /// <summary>左右两根骨头在角色根空间里的横向（水平面）方向。</summary>
+        Vector3 LateralDir(Transform a, Transform b)
+        {
+            if (a == null || b == null) return Vector3.zero;
+            Vector3 v = transform.InverseTransformPoint(a.position) - transform.InverseTransformPoint(b.position);
+            v.y = 0f;
+            return v.sqrMagnitude > 0.000001f ? v.normalized : Vector3.zero;
+        }
+
+        /// <summary>采样当前姿态：骨盆与肩部的横向朝向相对绑定姿态偏了多少度（绕竖直轴，向右为正）。</summary>
+        bool MeasureBodyYaw(out float deg)
+        {
+            float sin = 0f, cos = 0f;
+            int n = 0;
+            Vector3 hip = LateralDir(_lThigh, _rThigh);
+            if (hip != Vector3.zero && _restHipLat != Vector3.zero)
+            {
+                float a = Vector3.SignedAngle(_restHipLat, hip, Vector3.up);
+                sin += Mathf.Sin(a * Mathf.Deg2Rad); cos += Mathf.Cos(a * Mathf.Deg2Rad); n++;
+            }
+            Vector3 sho = LateralDir(_lArm, _rArm);
+            if (sho != Vector3.zero && _restShoulderLat != Vector3.zero)
+            {
+                float a = Vector3.SignedAngle(_restShoulderLat, sho, Vector3.up);
+                sin += Mathf.Sin(a * Mathf.Deg2Rad); cos += Mathf.Cos(a * Mathf.Deg2Rad); n++;
+            }
+            deg = n > 0 ? Mathf.Atan2(sin, cos) * Mathf.Rad2Deg : 0f;
+            return n > 0;
+        }
+
+        /// <summary>
+        /// 逐动作采样一整圈，量出身体平均朝向相对正前方的偏差（例如奔跑片段整体斜向一侧）。
+        /// 只记录明显偏转（≥4°）的动作，运行时在 _fit 上反向补回，动作本身的肢体节奏不变。
+        /// </summary>
+        void ComputeClipYawFixes(GameObject instance)
+        {
+            _clipYawFix.Clear();
+            string[] keys = { IdleKey, WalkKey, RunKey, CrouchKey, TalkKey };
+            for (int i = 0; i < keys.Length; i++)
+            {
+                string key = keys[i];
+                AnimationClip clip = _anim.GetClip(key);
+                if (clip == null || clip.length <= 0.01f) continue;
+                int frames = Mathf.Clamp(Mathf.CeilToInt(clip.length * 6f), 6, 16);
+                float sin = 0f, cos = 0f;
+                int count = 0;
+                for (int f = 0; f < frames; f++)
+                {
+                    float t = clip.length * f / frames;
+                    clip.SampleAnimation(instance, t);
+                    // 与 LateUpdate 保持一致：根骨旋转锁回绑定姿态后再量实际朝向
+                    if (_rootBone != null) _rootBone.localRotation = _rootRestRot;
+                    float d;
+                    if (!MeasureBodyYaw(out d)) continue;
+                    sin += Mathf.Sin(d * Mathf.Deg2Rad);
+                    cos += Mathf.Cos(d * Mathf.Deg2Rad);
+                    count++;
+                }
+                if (count == 0) continue;
+                float avg = Mathf.Atan2(sin, cos) * Mathf.Rad2Deg;
+                if (Mathf.Abs(avg) >= 4f) _clipYawFix[key] = Mathf.Clamp(avg, -75f, 75f);
+            }
+        }
+
+        float YawFixFor(string key)
+        {
+            float v;
+            if (_clipYawFix.TryGetValue(key, out v)) return v;
+            if (key == JumpKey || key == FallKey)
+                return _clipYawFix.TryGetValue(IdleKey, out v) ? v : 0f;
+            if (key == CrouchWalkKey)
+                return _clipYawFix.TryGetValue(CrouchKey, out v) ? v : 0f;
+            return 0f;
         }
 
         readonly Dictionary<string, float> _clipGroundOffsets = new Dictionary<string, float>();
         float _groundOffset, _targetGroundOffset;
         bool _dynamicGround;
+        bool _groundAlign;
         Renderer[] _feetRenderers;
         Mesh _bakeMesh;
         readonly List<Vector3> _bakeVerts = new List<Vector3>(16384);
@@ -547,6 +642,82 @@ namespace Silence
                 fs.wrapMode = WrapMode.Loop;
                 fs.layer = 0;
                 fs.blendMode = AnimationBlendMode.Blend;
+            }
+
+            // 溺水俯卧漂浮：双手、双脚都自然垂向下方（朝水底），身体本身由 Root 翻转成俯卧
+            AnimationClip drown = new AnimationClip();
+            drown.name = "GeneratedDrown";
+            drown.legacy = true;
+            drown.frameRate = 30f;
+            BakePoseClip(drown, 1.0f, DrownPose);
+            SetPositionCurves(drown, rootPath, delegate(float t) { return _standRootPos; }, 1.0f);
+            SetPositionCurves(drown, pelvisPath, delegate(float t) { return _standPelvisPos; }, 1.0f);
+            drown.wrapMode = WrapMode.ClampForever;
+            _anim.AddClip(drown, DrownKey);
+            AnimationState ds = _anim[DrownKey];
+            if (ds != null)
+            {
+                ds.wrapMode = WrapMode.ClampForever;
+                ds.layer = 0;
+                ds.blendMode = AnimationBlendMode.Blend;
+            }
+        }
+
+        /// <summary>溺水漂浮的固定姿势：俯卧时四肢朝下（模型空间的 +Z 在 Root 翻转后就是世界下方）。</summary>
+        static Vector3 DrownPose(PoseBone pb, float t)
+        {
+            switch (pb.bone.name)
+            {
+                case "Bip01 Spine": return new Vector3(-3f, 0f, 0f);
+                case "Bip01 Spine1": return new Vector3(-2f, 0f, 0f);
+                case "Bip01 Spine2": return new Vector3(-1f, 0f, 0f);
+                case "Bip01 Neck": return new Vector3(4f, 0f, 0f);
+                case "Bip01 Head": return new Vector3(2f, 0f, 0f);
+                case "Bip01 L UpperArm":
+                case "Bip01 R UpperArm":
+                    return new Vector3(-84f, 0f, -pb.side * 3f);
+                case "Bip01 L Forearm":
+                case "Bip01 R Forearm":
+                    return new Vector3(-8f, 0f, 0f);
+                case "Bip01 L Hand":
+                case "Bip01 R Hand":
+                    return new Vector3(-4f, 0f, 0f);
+                case "Bip01 L Thigh":
+                case "Bip01 R Thigh":
+                    return new Vector3(-86f, 0f, pb.side * 3f);
+                case "Bip01 L Calf":
+                case "Bip01 R Calf":
+                    return new Vector3(8f, 0f, 0f);
+                case "Bip01 L Foot":
+                case "Bip01 R Foot":
+                    return new Vector3(16f, 0f, 0f);
+            }
+            return Vector3.zero;
+        }
+
+        /// <summary>切入 / 退出溺水漂浮姿势。切入时关闭贴地修正，避免模型被抬离水面或缓慢下沉。</summary>
+        public void SetDrownPose(bool on)
+        {
+            if (!Ready || _anim == null) return;
+            if (on)
+            {
+                _dynamicGround = false;
+                _groundOffset = 0f;
+                _targetGroundOffset = 0f;
+                _yawFix = _yawFixTarget = 0f;
+                if (_anim.GetClip(DrownKey) != null)
+                {
+                    _anim.CrossFade(DrownKey, 0.5f, PlayMode.StopSameLayer);   // 较长的过渡，四肢缓缓垂下去
+                    _state = DrownKey;
+                }
+            }
+            else
+            {
+                _dynamicGround = _groundAlign;
+                _state = "";
+                float idle;
+                _groundOffset = _clipGroundOffsets.TryGetValue(IdleKey, out idle) ? idle - GroundBias : 0f;
+                _targetGroundOffset = _groundOffset;
             }
         }
 
@@ -903,9 +1074,9 @@ namespace Silence
                 case "Bip01 R Thigh":
                     return new Vector3(-86f, 0f, pb.side * 5f);
                 case "Bip01 L Calf":
-                    return new Vector3(124f, 0f, 0f);
+                    return new Vector3(142f, 0f, 0f);
                 case "Bip01 R Calf":
-                    return new Vector3(120f, 0f, 0f);
+                    return new Vector3(140f, 0f, 0f);
                 case "Bip01 L Foot":
                     return new Vector3(-8f, 0f, 0f);
                 case "Bip01 R Foot":
@@ -984,6 +1155,7 @@ namespace Silence
             {
                 _anim.CrossFade(want, 0.24f, PlayMode.StopSameLayer);
                 _state = want;
+                _yawFixTarget = YawFixFor(want);
             }
             AnimationState st = _anim[want];
             if (st != null) st.speed = speedMul;
@@ -996,6 +1168,12 @@ namespace Silence
         void LateUpdate()
         {
             if (!Ready) return;
+            if (_fit != null)
+            {
+                // 把动作里带偏的身体朝向缓缓掰回正前方（只绕竖直轴，不影响脚底贴地与肢体动作）
+                _yawFix = Mathf.Lerp(_yawFix, _yawFixTarget, 1f - Mathf.Exp(-12f * Time.deltaTime));
+                _fit.localRotation = Quaternion.Euler(0f, _fitYaw - _yawFix, 0f);
+            }
             if (_model != null)
             {
                 _groundOffset = Mathf.MoveTowards(_groundOffset, _targetGroundOffset, Time.deltaTime * 0.8f);
@@ -1080,6 +1258,12 @@ namespace Silence
             if (Root != null) Root.position = pos;
         }
 
+        /// <summary>切换溺水漂浮姿势（四肢朝下）与恢复普通动作。</summary>
+        public void SetDrownPose(bool on)
+        {
+            if (_rig != null) _rig.SetDrownPose(on);
+        }
+
         /// <summary>由 PlayerController 每帧调用：位置由控制器驱动，姿态交给 Rocketbox 动作。</summary>
         public void Animate(Vector3 feetPos, float rate, bool crouch, bool grounded, float dt, float verticalSpeed = 0f)
         {
@@ -1124,8 +1308,10 @@ namespace Silence
             root.transform.localRotation = Quaternion.identity;
 
             RocketboxRig rig = root.AddComponent<RocketboxRig>();
+            // 1960 年代跑车的座舱是浅舱（车顶仅 1.30m），按座舱实际比例把驾驶员缩到 0.78m 高，
+            // 这样头顶在车窗上沿以下、四肢都收在车内，不会从车顶 / 引擎盖 / 车底穿出来
             rig.Build("Characters/Business_Male_03/Export/Business_Male_03",
-                "Business_Male_03", "m020", "m", 1.42f, false, false);
+                "Business_Male_03", "m020", "m", 0.78f, false, false);
             rig.SetSeatedDrivingPose();
 
             Prim.SetLayer(root, 0);

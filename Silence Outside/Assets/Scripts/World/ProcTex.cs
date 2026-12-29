@@ -279,6 +279,64 @@ namespace Silence
             return t;
         }
 
+        /// <summary>柔和圆环：落水涟漪用。</summary>
+        public static Texture2D Ring(int size, float inner, float outer)
+        {
+            Texture2D t = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            t.wrapMode = TextureWrapMode.Clamp;
+            t.filterMode = FilterMode.Bilinear;
+            Color[] px = new Color[size * size];
+            float c = size * 0.5f;
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float d = Mathf.Sqrt((x - c) * (x - c) + (y - c) * (y - c)) / c;
+                    float a = Mathf.SmoothStep(inner, inner + 0.10f, d) * (1f - Mathf.SmoothStep(outer - 0.14f, outer, d));
+                    px[y * size + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(a));
+                }
+            t.SetPixels(px);
+            t.Apply();
+            return t;
+        }
+
+        /// <summary>沼泽：深墨绿积水、褐泥与浮萍藻斑，接近自然沼泽的色泽。</summary>
+        public static Texture2D Swamp(int size, int seed)
+        {
+            Texture2D t = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            t.wrapMode = TextureWrapMode.Repeat;
+            t.filterMode = FilterMode.Trilinear;
+            t.anisoLevel = 4;
+            Color[] px = new Color[size * size];
+            Color deep = new Color(0.040f, 0.058f, 0.044f);    // 深黑绿的积水
+            Color mud = new Color(0.125f, 0.100f, 0.060f);     // 褐色淤泥
+            Color moss = new Color(0.080f, 0.118f, 0.048f);    // 暗苔绿
+            Color duck = new Color(0.165f, 0.220f, 0.082f);    // 浮萍
+            Color scum = new Color(0.235f, 0.275f, 0.120f);    // 浅色藻膜
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (float)x / size, v = (float)y / size;
+                    float n1 = FBM(u * 2.6f, v * 2.6f, seed, 4);
+                    float n2 = FBM(u * 6.5f, v * 6.5f, seed + 41, 4);
+                    float n3 = FBM(u * 26f, v * 26f, seed + 97, 3);
+                    Color c = Color.Lerp(deep, mud, Mathf.SmoothStep(0.28f, 0.72f, n1));
+                    c = Color.Lerp(c, moss, Mathf.SmoothStep(0.45f, 0.80f, n2) * 0.55f);
+                    float duckK = Mathf.SmoothStep(0.52f, 0.78f, n2 * 0.65f + n3 * 0.35f);
+                    c = Color.Lerp(c, duck, duckK * 0.55f);
+                    float speck = Mathf.SmoothStep(0.70f, 0.86f, n3);
+                    c = Color.Lerp(c, scum, speck * 0.30f);
+                    float ripple = Mathf.Sin(u * 30f + v * 12f + n1 * 5f) * 0.5f + 0.5f;
+                    c *= 0.94f + ripple * 0.08f;
+                    c.a = 1f;
+                    px[y * size + x] = c;
+                }
+            }
+            t.SetPixels(px);
+            t.Apply(true);
+            return t;
+        }
+
         /// <summary>沙地：蜿蜒纹理。</summary>
         public static Texture2D Sand(int size, int seed)
         {

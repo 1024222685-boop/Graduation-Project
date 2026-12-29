@@ -11,8 +11,10 @@ namespace Silence
     {
         public static Toolbelt I;
 
-        public int Bells = 3;
+        public int Bells = 2;
         public int Stones = 4;
+        public int Heals = 2;          // 回血道具（药膏）：每个巨人只给 2 份，不随关卡推进补充、不可叠加
+        public bool BellRefilled;      // 本幕内是否已经从静石补过一次铃（只能补一次、且只补一枚）
         public float BellTimer;
         public float BellCooldown;
 
@@ -23,10 +25,13 @@ namespace Silence
             I = this;
         }
 
+        /// <summary>进入一尊新的巨人时重置：铃 2、石子 4、药膏 2（同一幕内的后续关卡不会重置）。</summary>
         public void ResetForLevel()
         {
-            Bells = 3;
+            Bells = 2;
             Stones = 4;
+            Heals = 2;
+            BellRefilled = false;
             BellTimer = 0f;
             BellCooldown = 0f;
             PushHud();
@@ -34,10 +39,23 @@ namespace Silence
 
         public void Refill()
         {
-            Bells = 3;
-            Stones = 4;
+            Stones = 4;   // 石子保持不变：静石照旧把石子补满
+            bool bellAdded = false;
+            bool bellFull = Bells >= 2;   // 铃最多只有 2 枚，不能叠加出第 3 枚
+            if (!BellRefilled && Bells < 2)
+            {
+                BellRefilled = true;
+                Bells++;
+                bellAdded = true;
+            }
             if (AudioDirector.I != null) AudioDirector.I.Chime();
-            if (HUD.I != null) HUD.I.Toast("静石重新填满了器具：铃 3 · 石子 4", 3.4f);
+            if (HUD.I != null)
+            {
+                if (bellAdded) HUD.I.Toast("静石补了一枚铃，石子也重新装满：铃 ×" + Bells + " · 石子 ×4", 3.6f);
+                else if (bellFull) HUD.I.Toast("铃已经是满的（最多 2 枚）—— 静石只把石子装满：石子 ×4", 3.2f);
+                else HUD.I.Toast("铃已经补过了 —— 静石只把石子装满：石子 ×4", 3.2f);
+            }
+            PushHud();
         }
 
         void Update()
@@ -46,17 +64,20 @@ namespace Silence
             if (BellTimer > 0f) BellTimer = Mathf.Max(0f, BellTimer - dt);
             if (BellCooldown > 0f) BellCooldown = Mathf.Max(0f, BellCooldown - dt);
 
-            if (GameDirector.I != null && GameDirector.I.AcceptsGameplayInput && !GameDirector.I.PuzzleOpen)
+            // 还没进入巨人体内（序章、封面、掌心外）不能使用器具：铃、石子、药膏都锁着
+            if (GameDirector.I != null && GameDirector.I.AcceptsGameplayInput && !GameDirector.I.PuzzleOpen
+                && GameState.InsideBody)
             {
                 if (Input.GetKeyDown(KeyCode.F)) Ring();
                 if (Input.GetKeyDown(KeyCode.G)) ThrowStone();
+                if (Input.GetKeyDown(KeyCode.H)) UseHeal();
             }
             PushHud();
         }
 
         void PushHud()
         {
-            if (HUD.I != null) HUD.I.SetTools(Bells, Stones, BellTimer);
+            if (HUD.I != null) HUD.I.SetTools(Bells, Stones, BellTimer, Heals, GameState.InsideBody);
         }
 
         void Ring()
@@ -68,10 +89,29 @@ namespace Silence
                 return;
             }
             Bells--;
-            BellTimer = 10f;
+            BellTimer = 2.5f;
             BellCooldown = 2.5f;
             if (AudioDirector.I != null) AudioDirector.I.Chime();
-            if (HUD.I != null) HUD.I.Toast("铃声压得很低。十秒内，它听不清你的脚步。", 4.2f);
+            if (HUD.I != null) HUD.I.Toast("铃声压得很低 —— 2.5 秒内警戒条不再上涨。", 4.0f);
+        }
+
+        void UseHeal()
+        {
+            if (Heals <= 0)
+            {
+                if (HUD.I != null) HUD.I.Toast("药膏已经用完了。", 2.4f);
+                return;
+            }
+            if (GameState.Hp >= 99.5f)
+            {
+                if (HUD.I != null) HUD.I.Toast("你没有受伤，药膏留着吧。", 2.2f);
+                return;
+            }
+            Heals--;
+            GameState.Hp = Mathf.Min(100f, GameState.Hp + 35f);
+            if (AudioDirector.I != null) AudioDirector.I.Chime();
+            if (HUD.I != null) HUD.I.Toast("敷上药膏 —— 生命 +35%（还剩 " + Heals + " 份）", 3.0f);
+            PushHud();
         }
 
         void ThrowStone()
@@ -107,12 +147,11 @@ namespace Silence
             if (AudioDirector.I != null) AudioDirector.I.Step(false, 0.25f);
         }
 
-        /// <summary>铃与石子余响叠加后的感知增益系数（只作用于上涨部分）。</summary>
+        /// <summary>铃与石子余响叠加后的感知增益系数（只作用于上涨部分）。铃响的 2.5 秒内警戒条完全不再上涨。</summary>
         public static float DampenAt(Vector3 worldPos)
         {
-            float d = 1f;
-            if (I != null && I.BellActive) d = 0.35f;
-            return d * DecoyField.Factor(worldPos);
+            if (I != null && I.BellActive) return 0f;
+            return DecoyField.Factor(worldPos);
         }
     }
 
@@ -212,10 +251,10 @@ namespace Silence
         }
     }
 
-    /// <summary>静石：把手按上去补满铃与石子。</summary>
+    /// <summary>静石：把手按上去补满石子，并在本幕内补充一次铃（只补一枚，整幕仅一次）。</summary>
     public class QuietStone : Interactable
     {
-        public override string Prompt { get { return "把手按在静石上 · 补满器具"; } }
+        public override string Prompt { get { return "把手按在静石上 · 补充器具"; } }
         public override Vector3 Focus { get { return transform.position + Vector3.up * 0.85f; } }
 
         public override void Use()
@@ -247,6 +286,65 @@ namespace Silence
             l.shadows = LightShadows.None;
 
             return root.AddComponent<QuietStone>();
+        }
+    }
+
+    /// <summary>落水涟漪：三圈在水面上由小到大扩散、淡出的水环（纯视觉）。</summary>
+    public class WaterRipple : MonoBehaviour
+    {
+        static Texture2D _ringTex;
+        Renderer[] _rings;
+        Material[] _mats;
+        float[] _delay;
+        float _t;
+        float _size = 1f;
+        const float Life = 1.8f;
+        const int Count = 3;
+
+        public static void Spawn(Vector3 pos, float size)
+        {
+            if (_ringTex == null) _ringTex = ProcTex.Ring(64, 0.62f, 0.98f);
+            GameObject go = new GameObject("WaterRipple");
+            go.transform.position = pos + Vector3.up * 0.025f;
+            WaterRipple r = go.AddComponent<WaterRipple>();
+            r._size = size;
+            r._rings = new Renderer[Count];
+            r._mats = new Material[Count];
+            r._delay = new float[Count];
+            for (int i = 0; i < Count; i++)
+            {
+                r._delay[i] = i * 0.34f;
+                Material m = Pal.GlowMat(new Color(0.62f, 0.86f, 0.95f, 0f), 0.6f, true);
+                m.mainTexture = _ringTex;
+                r._mats[i] = m;
+                GameObject g = Prim.Glow(go.transform, Vector3.zero, Vector2.one, Quaternion.Euler(90f, 0f, 0f), m);
+                r._rings[i] = g.GetComponent<Renderer>();
+                if (r._rings[i] != null) r._rings[i].enabled = false;
+            }
+        }
+
+        void Update()
+        {
+            _t += Time.deltaTime;
+            bool any = false;
+            for (int i = 0; i < _rings.Length; i++)
+            {
+                float age = _t - _delay[i];
+                bool on = age >= 0f && age <= Life;
+                if (_rings[i] != null) _rings[i].enabled = on;
+                if (!on) continue;
+                any = true;
+                float k = Mathf.Clamp01(age / Life);
+                float rad = Mathf.Lerp(0.7f * _size, 4.6f * _size, Mathf.Sqrt(k));
+                if (_rings[i] != null) _rings[i].transform.localScale = new Vector3(rad, rad, 1f);
+                float a = Mathf.Sin(k * Mathf.PI) * 0.55f;
+                if (_mats[i] != null)
+                {
+                    _mats[i].SetColor("_Color", new Color(0.62f, 0.86f, 0.95f, a));
+                    _mats[i].SetFloat("_Intensity", Mathf.Lerp(0.9f, 0.1f, k));
+                }
+            }
+            if (!any && _t > Life + 1.2f) Destroy(gameObject);
         }
     }
 }

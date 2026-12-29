@@ -203,9 +203,15 @@ namespace Silence
             // 封面：清晨的美式住宅区，镜头在草坪上缓慢横移
             PrologueSetup ps = PrologueBuilder.Build(this);
             World = ps.transform;
+            if (Cam != null) Cam.FloorY = -9999f;
             ApplyEnvironment(StageId.Prologue);
             Pal.SetRuneLevel(0.06f, new Color(1f, 0.42f, 0.28f));
-            if (AudioDirector.I != null) AudioDirector.I.Ambience(0.26f, 0.14f, 0.20f);
+            if (AudioDirector.I != null)
+            {
+                AudioDirector.I.Ambience(0.26f, 0.14f, 0.20f);
+                // 主页面背景乐：Heart and Soul（从结尾黑屏回到主页时在这里切换）
+                AudioDirector.I.PlayHeartAndSoul();
+            }
             if (Player != null)
             {
                 Player.KillY = -99999f;
@@ -300,6 +306,8 @@ namespace Silence
 
         IEnumerator RestoreFromSave(SaveData d)
         {
+            // 读档直接回到遗迹内：主菜单的 Heart and Soul 在这里淡出，不再跟到关卡里
+            if (AudioDirector.I != null) AudioDirector.I.FadeMusicOut(0.9f);
             ClearWorld();
             yield return null;
 
@@ -550,12 +558,18 @@ namespace Silence
             if (Player != null && Player.Figure != null) Player.Figure.SetSilverHand(false);
             PrologueSetup ps = PrologueBuilder.Build(this);
             World = ps.transform;
+            if (Cam != null) Cam.FloorY = -9999f;
             Player.KillY = -400f;
             Player.enabled = true;
             Player.Teleport(PrologueBuilder.PlayerSpot, PrologueBuilder.PlayerYaw, true);
             Cam.SnapToPlayer();
             ApplyEnvironment(StageId.Prologue);
-            if (AudioDirector.I != null) AudioDirector.I.Ambience(0.34f, 0.16f, 0.28f);
+            if (AudioDirector.I != null)
+            {
+                AudioDirector.I.Ambience(0.34f, 0.16f, 0.28f);
+                // 从主菜单一路带过来的 Heart and Soul 不重播、不中断（已在播则保持原进度）
+                AudioDirector.I.PlayHeartAndSoul(false);
+            }
             SetCheckpoint(PrologueBuilder.PlayerSpot, PrologueBuilder.PlayerYaw, StageId.Prologue);
             SaveNow(false);   // 进入关卡即自动保存
 
@@ -566,7 +580,7 @@ namespace Silence
             // ---- 交给玩家：这一段之后必须能走动、能进屋 ----
             HUD.I.Fade(0f, 1.2f);
             HUD.I.HideAll(false);
-            HUD.I.SetObjective("清晨 · 埃德加宅", "沿石径走到门廊，开门进屋");
+            HUD.I.SetObjective("清晨 · 卡琳宅", "沿石径走到门廊，开门进屋");
             HUD.I.ShowControls(13f);
             HUD.I.Toast("WASD 移动    E 交互", 7f);
             Cinematic = false;
@@ -595,14 +609,14 @@ namespace Silence
                     HUD.I.Prompt("E   开门");   // 每帧重申，提示条才不会被 0.2 秒计时淡出
                     if (!promptShown)
                     {
-                        HUD.I.SetObjective("清晨 · 埃德加宅", "打开门，她在等你");
+                        HUD.I.SetObjective("清晨 · 卡琳宅", "打开门，她在等你");
                         promptShown = true;
                     }
                 }
                 else if (!near && promptShown)
                 {
                     HUD.I.Prompt(null);
-                    HUD.I.SetObjective("清晨 · 埃德加宅", "沿石径走到门廊，开门进屋");
+                    HUD.I.SetObjective("清晨 · 卡琳宅", "沿石径走到门廊，开门进屋");
                     promptShown = false;
                 }
 
@@ -615,6 +629,9 @@ namespace Silence
             HUD.I.HideAll(true);
             HUD.I.Letterbox(1f);
             HUD.I.SetObjective("", "");
+
+            // 开门进屋过场开始：Heart and Soul 在此淡出，进屋后不再响
+            if (AudioDirector.I != null) AudioDirector.I.FadeMusicOut(1.8f);
 
             // 大门平时是关着的：走到门口后把它向内推开
             if (ps != null && ps.DoorHinge != null) StartCoroutine(SwingDoor(ps.DoorHinge));
@@ -936,22 +953,21 @@ namespace Silence
         }
 
         // ---------------- 死亡 / 失败（扣生命值） ----------------
-        // 窒息失败 -20%，摔落失败 -25%，警戒条满失败 -30%；
-        // 生命扣光 → 直接从此巨人的第一关重来（生命回满）；没扣光 → 回到上一存档点。
+        // 窒息失败 -20%，摔落/溺水失败 -25%，警戒条满失败 -30%；
+        // 无论哪种失败，生命扣光 → 一律从当前这尊巨人的第一关重来（生命回满、石板清空）；
+        // 没扣光 → 回到上一存档点，已通过的关卡与石板都保留。
 
         const int LoseSuffocate = 20;
         const int LoseFall = 25;
         const int LoseExposed = 30;
 
-        bool ApplyFail(int penaltyPercent, out bool restarted, bool keepProgressOnZero = false)
+        bool ApplyFail(int penaltyPercent, out bool restarted)
         {
             restarted = false;
             GameState.Hp = Mathf.Max(0f, GameState.Hp - penaltyPercent);
             if (GameState.Hp <= 0.01f)
             {
                 GameState.Hp = 100f;
-                // 摔落类失败：即使生命耗尽也只回到上一检查点，不清空已通过的关卡与石板
-                if (keepProgressOnZero) return false;
                 restarted = true;
                 StartCoroutine(RestartActRoutine());
                 return true;
@@ -1052,7 +1068,7 @@ namespace Silence
             yield return new WaitForSeconds(1.2f);
             HUD.I.StopSubtitle();
             bool restarted;
-            if (ApplyFail(LoseFall, out restarted, true)) yield break;
+            if (ApplyFail(LoseFall, out restarted)) yield break;
             DoRespawn();
             yield return new WaitForSeconds(0.4f);
             HUD.I.Fade(0f, 1.2f);
@@ -1085,7 +1101,7 @@ namespace Silence
             yield return new WaitForSeconds(1.2f);
             HUD.I.StopSubtitle();
             bool restarted;
-            if (ApplyFail(LoseFall, out restarted, true)) yield break;
+            if (ApplyFail(LoseFall, out restarted)) yield break;
             DoRespawn();
             yield return new WaitForSeconds(0.4f);
             HUD.I.Fade(0f, 1.2f);
@@ -1108,61 +1124,55 @@ namespace Silence
             StartCoroutine(SkyFallRoutine());
         }
 
-        /// <summary>海之巨人：从体内掉出去，穿过躯体坠向海面，入水后溺水失败。</summary>
+        /// <summary>海之巨人：掉进海里（体内海水或外面的海面）→ 沉入水中、面朝下溺亡，扣 25% 生命。</summary>
         public void OnSeaFall()
         {
-            if (_dead || Paused) return;
-            StartCoroutine(SeaFallRoutine(false));
+            OnSeaDrown();
         }
 
-        /// <summary>海之巨人：已经落进海里（例如从掌心平台掉下去），直接结算溺水。</summary>
         public void OnSeaDrown()
         {
             if (_dead || Paused) return;
-            StartCoroutine(SeaFallRoutine(true));
+            float wy = SeaWaterY;
+            if (GameState.InsideBody && Level != null && Level.Rig != null)
+                wy = 57.2f * Level.Rig.Scale;   // 巨人体内那层海水的表面高度
+            StartCoroutine(SeaDrownRoutine(wy));
         }
 
-        IEnumerator SeaFallRoutine(bool alreadyInWater)
+        IEnumerator SeaDrownRoutine(float waterY)
         {
             _dead = true;
             if (Perception.I != null) Perception.I.Paused = true;
-            if (AudioDirector.I != null) AudioDirector.I.Rumble(0.5f);
+            if (AudioDirector.I != null) AudioDirector.I.Rumble(0.7f);
 
-            if (!alreadyInWater)
-            {
-                if (Player != null) Player.BeginFreeFall(Vector3.down * 5f);
-                if (HUD.I != null) HUD.I.Subtitle("脚下是翻涌的大海……", 2.4f);
-                float t = 0f;
-                while (PlayerTransform != null && PlayerTransform.position.y > SeaWaterY + 0.05f && t < 5.5f)
-                {
-                    t += Time.deltaTime;
-                    yield return null;
-                }
-            }
+            // 落水点溅起一圈涟漪
+            Vector3 entry = PlayerTransform != null ? PlayerTransform.position : Vector3.zero;
+            WaterRipple.Spawn(new Vector3(entry.x, waterY + 0.01f, entry.z), 1.0f);
 
-            // 入水：蓝色闪光 + 下沉 → 溺水失败
-            if (AudioDirector.I != null)
-            {
-                AudioDirector.I.Rumble(0.95f);
-                AudioDirector.I.Death();
-            }
-            if (Cam != null) Cam.Shake(0.55f, 0.8f);
-            if (HUD.I != null)
-            {
-                HUD.I.Flash(new Color(0.28f, 0.60f, 0.82f), 0.95f);
-                HUD.I.Subtitle("失败：你掉进了海里，被淹死了。", 2.8f);
-            }
-            yield return new WaitForSeconds(0.55f);
-            if (HUD.I != null) HUD.I.Fade(1f, 1.4f);
-            yield return new WaitForSeconds(1.25f);
+            // 带着惯性滑出一点、沉一下再缓缓翻成俯卧、双手双脚朝下浮稳（约 1.7 秒）
+            const float animTime = 1.7f;
+            if (Player != null) Player.BeginSeaDrown(waterY, animTime);
+            yield return new WaitForSeconds(0.5f);
+            if (AudioDirector.I != null) AudioDirector.I.Death();
+            if (Cam != null) Cam.Shake(0.22f, 0.45f);
+            if (HUD.I != null) HUD.I.Flash(new Color(0.30f, 0.58f, 0.78f), 0.32f);
+            yield return new WaitForSeconds(animTime - 0.5f + 0.45f);
+
+            // 人已面朝下静静地漂在水面上 —— 再停留片刻才宣告失败，避免一落水就弹字幕
+            Vector3 fp = PlayerTransform != null ? PlayerTransform.position : entry;
+            WaterRipple.Spawn(new Vector3(fp.x, waterY + 0.01f, fp.z), 1.35f);
+            if (HUD.I != null) HUD.I.Subtitle("失败：你掉进了海里，被淹死了。", 2.6f);
+            yield return new WaitForSeconds(1.6f);
             if (HUD.I != null) HUD.I.StopSubtitle();
+            if (HUD.I != null) HUD.I.Fade(1f, 1.4f);
+            yield return new WaitForSeconds(1.35f);
             bool restarted;
-            if (ApplyFail(LoseFall, out restarted, true)) yield break;
+            if (ApplyFail(LoseFall, out restarted)) yield break;
             DoRespawn();
             yield return new WaitForSeconds(0.4f);
             if (HUD.I != null)
             {
-                HUD.I.Fade(0f, 1.2f);
+                HUD.I.Fade(0f, 1.3f);
                 HUD.I.Toast("失败：溺水 · 生命 -" + LoseFall + "%", 3.2f);
             }
             _dead = false;
@@ -1194,7 +1204,7 @@ namespace Silence
             yield return new WaitForSeconds(1.1f);
             HUD.I.StopSubtitle();
             bool restarted;
-            if (ApplyFail(LoseFall, out restarted, true)) yield break;
+            if (ApplyFail(LoseFall, out restarted)) yield break;
             DoRespawn();
             yield return new WaitForSeconds(0.4f);
             HUD.I.Fade(0f, 1.2f);
@@ -1203,28 +1213,40 @@ namespace Silence
             if (Perception.I != null) Perception.I.Paused = false;
         }
 
+        /// <summary>地面巨人：掉进沼泽后身体缓慢下陷，泥水没过腰部时结算失败并扣 25% 生命。</summary>
         IEnumerator FallFailRoutine()
         {
             _dead = true;
             if (Perception.I != null) Perception.I.Paused = true;
-            if (AudioDirector.I != null)
+            if (AudioDirector.I != null) AudioDirector.I.Rumble(0.45f);
+            if (HUD.I != null) HUD.I.Subtitle("脚下的泥在把你往下拽……", 2.2f);
+
+            const float animTime = 2.6f;
+            float surfaceY = 57.035f * (Level != null && Level.Rig != null ? Level.Rig.Scale : 1f);
+            float waistDepth = 1.02f;   // 泥水没过腰部（约 1 米）时死亡
+            if (Player != null) Player.BeginSwampSink(surfaceY - waistDepth, animTime);
+            yield return new WaitForSeconds(animTime);
+
+            if (AudioDirector.I != null) AudioDirector.I.Death();
+            if (Cam != null) Cam.Shake(0.35f, 0.5f);
+            if (HUD.I != null)
             {
-                AudioDirector.I.Land(1f);
-                AudioDirector.I.Rumble(0.5f);
+                HUD.I.Flash(new Color(0.05f, 0.05f, 0.06f), 0.8f);
+                HUD.I.Subtitle("失败：泥水没过了你的腰。", 2.6f);
             }
-            Cam.Shake(0.6f, 0.5f);
-            HUD.I.Flash(new Color(0.05f, 0.05f, 0.06f), 0.8f);
-            HUD.I.Subtitle("失败：你从巨人身上摔了下去。", 2.8f);
-            yield return new WaitForSeconds(1.6f);
-            HUD.I.Fade(1f, 1.8f);
-            yield return new WaitForSeconds(1.1f);
-            HUD.I.StopSubtitle();
+            yield return new WaitForSeconds(1.4f);
+            if (HUD.I != null) HUD.I.StopSubtitle();
+            if (HUD.I != null) HUD.I.Fade(1f, 1.1f);
+            yield return new WaitForSeconds(1.05f);
             bool restarted;
-            if (ApplyFail(LoseFall, out restarted, true)) yield break;
+            if (ApplyFail(LoseFall, out restarted)) yield break;
             DoRespawn();
-            yield return new WaitForSeconds(0.4f);
-            HUD.I.Fade(0f, 1.2f);
-            HUD.I.Toast("失败：摔落 · 生命 -" + LoseFall + "%", 3.2f);
+            yield return new WaitForSeconds(0.35f);
+            if (HUD.I != null)
+            {
+                HUD.I.Fade(0f, 1.1f);
+                HUD.I.Toast("失败：陷进沼泽 · 生命 -" + LoseFall + "%", 3.2f);
+            }
             _dead = false;
             if (Perception.I != null) Perception.I.Paused = false;
         }
@@ -1275,6 +1297,8 @@ namespace Silence
                 }
             }
             Player.Teleport(CheckpointPos, CheckpointYaw, true);
+            Physics.SyncTransforms();
+            Cam.Cinematic = false;   // 复原时不要让残留的过场机位带走镜头
             Cam.SnapToPlayer();
             Perception.I.ResetTo(GameState.InsideBody ? 16f : 8f);
             HUD.I.ShowMeter(GameState.InsideBody);

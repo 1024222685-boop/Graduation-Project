@@ -60,7 +60,7 @@ namespace Silence
         public const float FloorTop = 57f;
         public const float CeilBottom = 80.4f;
 
-        public static ColossusRig Build(Transform parent, float s, bool sky, int[] skipSpans = null)
+        public static ColossusRig Build(Transform parent, float s, bool sky, int[] skipSpans = null, bool ice = true, bool sea = false)
         {
             ColossusRig rig = new ColossusRig();
             rig.Scale = s;
@@ -76,7 +76,7 @@ namespace Silence
                 rig.P[i] = new Vector3(w.x * s, w.y * s, w.z * s);
             }
 
-            BuildBody(root.transform, s, sky);
+            BuildBody(root.transform, s, sky, ice, sea);
             BuildWalkway(root.transform, rig, s, sky);
             BuildInteriorBlockers(root.transform, s);   // 壳体内壁的碰撞（给相机避障用，玩家不会撞到）
 
@@ -99,18 +99,34 @@ namespace Silence
             half[n - 1] = 2.6f * s;   // 额顶祭坛是大平台，放得下祭坛和站立位置
             rig.Half = half;
 
-            // 落脚石
+            const float slabT = 0.26f;
+            const float lipT = 0.13f;
+
+            // 落脚石板：顶面浅色厚石板就是可行走面，下面用深色收边 + 两级短石托收底（不要落地的柱子），
+            // 让"能走的石板"和下方不可走的沼泽 / 海水 / 虚空一眼就能分清。
             for (int i = 0; i < n; i++)
             {
                 float w = half[i] * 2f;
-                float thick = 1.1f * s;
-                Prim.Box(p, rig.P[i] + Vector3.down * (thick * 0.5f), new Vector3(w, thick, w),
-                    i % 2 == 0 ? Pal.StoneGiantDark : Pal.StoneGiant, "Ledge");
+                float st = slabT * s;
+                Vector3 top = rig.P[i];
+                Prim.Box(p, top + Vector3.down * (st * 0.5f), new Vector3(w, st, w), Pal.PathStone, "LedgeSlab");
+                float lt = lipT * s;
+                GameObject lip = Prim.Box(p, top + Vector3.down * (st + lt * 0.5f),
+                    new Vector3(w * 0.94f, lt, w * 0.94f), Pal.PathStoneDark, "LedgeLip");
+                Prim.NoCollider(lip);
+
+                float under = top.y - st - lt;
+                GameObject k1 = Prim.Box(p, new Vector3(top.x, under - 0.22f * s, top.z),
+                    new Vector3(w * 0.56f, 0.44f * s, w * 0.56f), Pal.PathStoneDark, "LedgeKeel1");
+                Prim.NoCollider(k1);
+                GameObject k2 = Prim.Box(p, new Vector3(top.x, under - 0.44f * s - 0.19f * s, top.z),
+                    new Vector3(w * 0.28f, 0.38f * s, w * 0.28f), Pal.PathStoneDark, "LedgeKeel2");
+                Prim.NoCollider(k2);
             }
 
             // 石阶段：0→1 是由掌心石门传送（不铺台阶），其余每两节点之间都是真正的石阶
             for (int i = 1; i < n - 1; i++)
-                RibbonSpan(p, rig.P[i], rig.P[i + 1], half[i], half[i + 1], 2.7f * s, s, i % 2 == 0 ? Pal.StoneGiant : Pal.StoneGiantDark);
+                RibbonSpan(p, rig.P[i], rig.P[i + 1], half[i], half[i + 1], 2.7f * s, s);
         }
 
         /// <summary>
@@ -130,7 +146,8 @@ namespace Silence
             float wallCy = (yF + yC) * 0.5f;
             float wallH = (yC - yF) + t * 2f + thick * 2f;
 
-            Blocker(p, new Vector3(0f, yF - thick * 0.5f, zc), new Vector3(xLen + thick * 2f, thick, zLen + thick * 2f), "BlkFloor");
+            // 注意：不再给胸腔底部加 BlkFloor 碰撞。玩家掉进沼泽 / 海水时要真正沉下去，
+            // 不能被一块看不见的避障地板托住；镜头贴地由 PlayerCamera.FloorY 限制。
             Blocker(p, new Vector3(0f, yC + thick * 0.5f, zc), new Vector3(xLen + thick * 2f, thick, zLen + thick * 2f), "BlkCeil");
             // 内壁有肋条（凸出 0.7m）和脊柱浮雕（凸出 0.6m）：避障墙面再往里收 0.55m，镜头不会插进这些浮雕里
             float inset = 0.55f * s;
@@ -200,7 +217,7 @@ namespace Silence
             }
         }
 
-        static void RibbonSpan(Transform p, Vector3 a, Vector3 b, float halfA, float halfB, float width, float s, Material m)
+        static void RibbonSpan(Transform p, Vector3 a, Vector3 b, float halfA, float halfB, float width, float s)
         {
             Vector3 d = b - a;
             float len = Mathf.Sqrt(d.x * d.x + d.z * d.z);
@@ -219,6 +236,7 @@ namespace Silence
             float rise = dy / steps;
             float tread = climb / steps;
             float depth = tread * 1.03f;
+            float capT = 0.26f * s;
             float h = Mathf.Abs(rise) + 0.42f * s;
             Quaternion rot = Quaternion.LookRotation(dir, Vector3.up);
 
@@ -226,8 +244,16 @@ namespace Silence
             {
                 float along = padA + tread * (i + 0.5f);
                 float top = a.y + rise * (i + 1);
-                Prim.BoxRot(p, new Vector3(a.x + dir.x * along, top - h * 0.5f, a.z + dir.z * along),
-                    new Vector3(width, h, depth), rot, m, "Step");
+                float px = a.x + dir.x * along, pz = a.z + dir.z * along;
+
+                // 踏面石板（浅色、带碰撞）：顶面与原来的踏面齐平
+                Prim.BoxRot(p, new Vector3(px, top - capT * 0.5f, pz),
+                    new Vector3(width + 0.12f * s, capT, depth + 0.02f * s), rot, Pal.PathStone, "StepSlab");
+                // 深色石基：比踏面略窄略短，露出台沿的阴影
+                float coreH = Mathf.Max(0.08f * s, h - capT);
+                GameObject core = Prim.BoxRot(p, new Vector3(px, top - capT - coreH * 0.5f, pz),
+                    new Vector3(width * 0.86f, coreH, depth * 0.94f), rot, Pal.PathStoneDark, "StepCore");
+                Prim.NoCollider(core);
             }
         }
 
@@ -236,8 +262,9 @@ namespace Silence
         /// 胸腔由完整的四面墙 + 地板 + 顶板围成，内壁上有贴墙的肋条与脊柱浮雕，
         /// 壳体内部（玩家走动的区域）没有任何装饰几何体，所以不会再"陷进石头"。
         /// </summary>
-        static void BuildBody(Transform p, float s, bool sky)
+        static void BuildBody(Transform p, float s, bool sky, bool ice, bool sea)
         {
+            bool skyAct = sky && !sea;   // 第三幕·天空巨人：胸腔无底、骨盆中空
             Material stone = Pal.StoneGiant;
             Material dark = Pal.StoneGiantDark;
             Material rune = Pal.RuneField;
@@ -251,11 +278,24 @@ namespace Silence
             Prim.Cyl(p, new Vector3(-13f * s, 20f * s, 6f * s), 6f * s, 30f * s, stone);
             Prim.Sph(p, new Vector3(13f * s, 35f * s, 5f * s), 6.4f * s, dark);
             Prim.Sph(p, new Vector3(-13f * s, 35f * s, 5f * s), 6.4f * s, dark);
-            Prim.Cyl(p, new Vector3(13f * s, 46f * s, 2f * s), 6.8f * s, 24f * s, stone);
-            Prim.Cyl(p, new Vector3(-13f * s, 46f * s, 2f * s), 6.8f * s, 24f * s, stone);
+            // 大腿：顶面压到胸腔地板（沼泽/海水）以下，不在体内露出截平的柱顶平台；
+            // 天空巨人的胸腔是镂空的，压得更低，只作为脚下远处的骨架。
+            float thighY = (skyAct ? 38f : 44.8f) * s;
+            Prim.Cyl(p, new Vector3(13f * s, thighY, 2f * s), 6.8f * s, 24f * s, stone, "ThighR");
+            Prim.Cyl(p, new Vector3(-13f * s, thighY, 2f * s), 6.8f * s, 24f * s, stone, "ThighL");
 
             // 骨盆
-            Prim.Box(p, new Vector3(0f, 53f * s, 2f * s), new Vector3(31f * s, 10f * s, 21f * s), stone, "Pelvis");
+            if (skyAct)
+            {
+                // 天空巨人：骨盆做成中空的石环（没有顶面和底面），从胸腔里低头就能看穿到脚下的云海；
+                // 从外侧看轮廓与原来的实心骨盆一致。
+                BuildHollowPelvis(p, s, stone);
+            }
+            else
+            {
+                // 地面 / 海之巨人：骨盆顶面压到胸腔地板之下，不再在体内鼓出一整块像"地面"的平台
+                Prim.Box(p, new Vector3(0f, 52f * s, 2f * s), new Vector3(31f * s, 9.6f * s, 21f * s), stone, "Pelvis");
+            }
 
             // ---------------- 胸腔：空心壳体 ----------------
             float xIn = InnerHalfX * s, xOut = xIn + 2.4f * s;
@@ -267,8 +307,24 @@ namespace Silence
             float zc = (zF + zB) * 0.5f;
             float wallCy = (yF + yC) * 0.5f;
 
-            // 地板（顶面 y = yF）
-            Prim.Box(p, new Vector3(0f, yF - t * 0.5f, zc), new Vector3((xOut) * 2f, t, zLen), dark, "ChestFloor");
+            // 体内底层（不可走的区域，必须和可行走的石板一眼区分开）：
+            //   地面巨人 → 一整片暗绿色沼泽
+            //   海之巨人 → 一整片墨青色海水
+            //   天空巨人 → 不铺地板，底部直接镂空，看得到脚下云海
+            if (!skyAct)
+            {
+                if (sea)
+                {
+                    Material bed = Pal.Lit(new Color(0.012f, 0.050f, 0.070f), 0.70f, 0.10f);
+                    Prim.Box(p, new Vector3(0f, yF - t * 0.5f, zc), new Vector3((xOut) * 2f, t, zLen), bed, "ChestFloor");
+                    BuildInteriorSea(p, s, xIn, zF, zB, yF);
+                }
+                else
+                {
+                    Prim.Box(p, new Vector3(0f, yF - t * 0.5f, zc), new Vector3((xOut) * 2f, t, zLen), Pal.SwampBed, "ChestFloor");
+                    BuildSwamp(p, s, xIn, zF, zB, yF);
+                }
+            }
 
             if (!sky)
             {
@@ -375,18 +431,26 @@ namespace Silence
                 Random.state = st;
             }
 
-            if (sky)
+            if (sky && ice)
             {
-                // 冰晶
+                // 冰晶：只撒在胸腔之外（含一段余量），避免大冰柱穿进胸腔、横在石阶和机关门前
+                float ix = (InnerHalfX + 7f) * s;
+                float iz0 = (InnerFrontZ - 7f) * s, iz1 = (InnerBackZ + 7f) * s;
+                float iy0 = (FloorTop - 5f) * s, iy1 = (CeilBottom + 7f) * s;
                 for (int i = 0; i < 40; i++)
                 {
                     Random.State st = Random.state;
                     Random.InitState(2000 + i);
                     Vector3 pos = new Vector3(Random.Range(-40f, 40f) * s, Random.Range(20f, 100f) * s, Random.Range(-30f, 30f) * s);
-                    GameObject ic = Prim.Cyl(p, pos, Random.Range(0.3f, 1.1f) * s, Random.Range(2f, 7f) * s, Pal.Glass);
-                    ic.transform.localRotation = Random.rotationUniform;
-                    Prim.NoCollider(ic);
+                    float radius = Random.Range(0.3f, 1.1f) * s;
+                    float height = Random.Range(2f, 7f) * s;
+                    Quaternion rot = Random.rotationUniform;
                     Random.state = st;
+                    bool inChest = Mathf.Abs(pos.x) < ix && pos.z > iz0 && pos.z < iz1 && pos.y > iy0 && pos.y < iy1;
+                    if (inChest) continue;
+                    GameObject ic = Prim.Cyl(p, pos, radius, height, Pal.Glass);
+                    ic.transform.localRotation = rot;
+                    Prim.NoCollider(ic);
                 }
             }
 
@@ -397,6 +461,118 @@ namespace Silence
                 hull[i].enabled = false;
                 Object.Destroy(hull[i]);
             }
+        }
+
+        /// <summary>天空巨人的中空骨盆：只砌四周的厚石壁，顶面与底面全空，从体内低头能直接看穿。</summary>
+        static void BuildHollowPelvis(Transform p, float s, Material m)
+        {
+            float cy = 52f * s, h = 9.6f * s, wt = 2.6f * s;
+            float hx = 15.5f * s, z0 = -8.5f * s, z1 = 12.5f * s;
+            float zc = (z0 + z1) * 0.5f, zd = z1 - z0;
+            Prim.Box(p, new Vector3(-(hx - wt * 0.5f), cy, zc), new Vector3(wt, h, zd), m, "PelvisWallL");
+            Prim.Box(p, new Vector3(hx - wt * 0.5f, cy, zc), new Vector3(wt, h, zd), m, "PelvisWallR");
+            Prim.Box(p, new Vector3(0f, cy, z0 + wt * 0.5f), new Vector3(hx * 2f, h, wt), m, "PelvisWallF");
+            Prim.Box(p, new Vector3(0f, cy, z1 - wt * 0.5f), new Vector3(hx * 2f, h, wt), m, "PelvisWallB");
+        }
+
+        /// <summary>地面巨人体内的沼泽：暗绿泥水表层 + 芦苇 / 香蒲丛 + 半沉的泥丘草墩。</summary>
+        static void BuildSwamp(Transform p, float s, float xIn, float zF, float zB, float yF)
+        {
+            float zc = (zF + zB) * 0.5f;
+            float top = yF + 0.035f * s;
+            GameObject surf = Prim.Box(p, new Vector3(0f, top - 0.04f * s, zc),
+                new Vector3(xIn * 2f + 0.8f * s, 0.08f * s, (zB - zF) + 0.8f * s), Pal.Swamp, "SwampSurface");
+            Prim.NoCollider(surf);
+
+            Material reed = Pal.Lit(new Color(0.15f, 0.18f, 0.065f), 0.20f, 0f);
+            Material reedDry = Pal.Lit(new Color(0.27f, 0.23f, 0.105f), 0.14f, 0f);
+            Material cattail = Pal.Lit(new Color(0.11f, 0.07f, 0.035f), 0.16f, 0f);
+            Material mound = Pal.Lit(new Color(0.075f, 0.09f, 0.04f), 0.14f, 0f);
+
+            Random.State st = Random.state;
+            // 芦苇丛只长在螺旋石阶的内圈（中心）和外圈（贴墙）水域，不会长到石板上
+            for (int c = 0; c < 38; c++)
+            {
+                Random.InitState(4100 + c);
+                float ang = Random.Range(0f, Mathf.PI * 2f);
+                float rad = (c % 3 == 0 ? Random.Range(1.9f, 5.4f) : Random.Range(12.6f, 16.0f)) * s;
+                Vector3 pos = new Vector3(Mathf.Cos(ang) * rad, top, 1.5f * s + Mathf.Sin(ang) * rad);
+                if (Mathf.Abs(pos.x) > xIn - 1.3f * s) continue;
+                if (pos.z < zF + 1.2f * s || pos.z > zB - 1.2f * s) continue;
+                int blades = Random.Range(3, 6);
+                for (int k = 0; k < blades; k++)
+                {
+                    float ox = Random.Range(-0.42f, 0.42f) * s;
+                    float oz = Random.Range(-0.42f, 0.42f) * s;
+                    float h = Random.Range(0.75f, 1.6f) * s;
+                    float r = Random.Range(0.016f, 0.028f) * s;
+                    Vector3 bp = pos + new Vector3(ox, 0f, oz);
+                    GameObject blade = Prim.Cyl(p, bp + Vector3.up * (h * 0.5f), r, h,
+                        Random.value < 0.72f ? reed : reedDry, "Reed");
+                    blade.transform.localRotation = Quaternion.Euler(Random.Range(-10f, 10f), Random.Range(0f, 360f), Random.Range(-10f, 10f));
+                    Prim.NoCollider(blade);
+                    if (Random.value < 0.35f)
+                        Prim.Cyl(p, bp + Vector3.up * (h * 0.78f), r * 2.6f, h * 0.2f, cattail, "Cattail");
+                }
+            }
+            // 半沉的泥丘 / 草墩，打破水面过于平整的观感
+            for (int m = 0; m < 26; m++)
+            {
+                Random.InitState(4700 + m);
+                float ang = Random.Range(0f, Mathf.PI * 2f);
+                float rad = (m % 2 == 0 ? Random.Range(2.0f, 5.8f) : Random.Range(12.4f, 15.6f)) * s;
+                Vector3 pos = new Vector3(Mathf.Cos(ang) * rad, top, 1.5f * s + Mathf.Sin(ang) * rad);
+                if (Mathf.Abs(pos.x) > xIn - 1.6f * s) continue;
+                if (pos.z < zF + 1.5f * s || pos.z > zB - 1.5f * s) continue;
+                float r = Random.Range(0.35f, 0.95f) * s;
+                GameObject b = Prim.Sph(p, new Vector3(pos.x, top - r * 0.55f, pos.z), r, mound, "MudMound");
+                b.transform.localScale = new Vector3(r * 2f, r * 0.85f, r * 2f);
+            }
+            Random.state = st;
+        }
+
+        /// <summary>海之巨人体内的海水：墨青色水面 + 缓缓漂动的浪纹。</summary>
+        static void BuildInteriorSea(Transform p, float s, float xIn, float zF, float zB, float yF)
+        {
+            float zc = (zF + zB) * 0.5f;
+            float top = yF + 0.20f * s;
+            // 半透明海水：沉下去之后能透过水面看到身体与垂下的手脚，不会像一块实心板
+            Material water = Pal.TransparentLit(new Color(0.026f, 0.115f, 0.155f), 0.78f, 0.93f, 0.20f);
+            GameObject surf = Prim.Box(p, new Vector3(0f, top - 0.05f * s, zc),
+                new Vector3(xIn * 2f + 0.8f * s, 0.10f * s, (zB - zF) + 0.8f * s), water, "InteriorSea");
+            Prim.NoCollider(surf);
+
+            GameObject waves = new GameObject("InteriorSeaWaves");
+            waves.transform.SetParent(p, false);
+            Material crest = Pal.Lit(new Color(0.16f, 0.33f, 0.40f), 0.22f, 0.55f);
+            Material foam = Pal.Lit(new Color(0.52f, 0.70f, 0.76f), 0.08f, 0.45f);
+            int count = 16;
+            Transform[] strips = new Transform[count];
+            Vector3[] bases = new Vector3[count];
+            float[] phases = new float[count];
+            float[] amps = new float[count];
+            float[] speeds = new float[count];
+            Random.State st = Random.state;
+            Random.InitState(3300);
+            for (int i = 0; i < count; i++)
+            {
+                float x = Random.Range(-(xIn - 4.5f * s), (xIn - 4.5f * s));
+                float z = Random.Range(zF + 2.4f * s, zB - 2.4f * s);
+                float len = Random.Range(1.8f, 5.2f) * s;
+                float wid = Random.Range(0.10f, 0.26f) * s;
+                Vector3 lp = new Vector3(x, top + 0.008f * s + (i % 3) * 0.004f * s, z);
+                GameObject strip = Prim.Box(waves.transform, lp, new Vector3(len, 0.03f * s, wid), i % 4 == 0 ? foam : crest, "InteriorWave");
+                Prim.NoCollider(strip);
+                strip.transform.localRotation = Quaternion.Euler(0f, Random.Range(-30f, 30f), 0f);
+                strips[i] = strip.transform;
+                bases[i] = lp;
+                phases[i] = Random.Range(0f, 6.28f);
+                amps[i] = Random.Range(0.25f, 0.75f) * s;
+                speeds[i] = Random.Range(0.30f, 0.60f);
+            }
+            Random.state = st;
+            SeaWaves sw = waves.AddComponent<SeaWaves>();
+            sw.Strips = strips; sw.Base = bases; sw.Phase = phases; sw.Amp = amps; sw.Speed = speeds;
         }
 
         static void Bone(Transform p, Vector3 a, Vector3 b, float radius, Material m)

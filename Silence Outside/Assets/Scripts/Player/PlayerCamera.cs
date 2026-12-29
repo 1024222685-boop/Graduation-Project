@@ -23,6 +23,12 @@ namespace Silence
         public bool CineOrthoLook;
 
         public float LookSensitivity = 2.4f;
+        /// <summary>镜头允许的最低高度（沼泽 / 海水表面以上）；天空巨人等无底场景为很小的值。</summary>
+        public float FloorY = -9999f;
+        /// <summary>溺水镜头：把焦点缓慢移到漂浮的身体上，距离收近一点，不再从头顶直上往下看。</summary>
+        public bool FocusOnWater;
+        public Vector3 FocusPoint;
+        public float FocusDistance = 3.8f;
 
         Vector3 _pivot;
         bool _pivotInit;
@@ -56,6 +62,7 @@ namespace Silence
         public void SnapToPlayer()
         {
             if (Target == null) return;
+            FocusOnWater = false;
             _pivot = Target.position + Vector3.up * 1.62f;
             _pivotInit = true;
             _curDist = Distance;
@@ -99,6 +106,9 @@ namespace Silence
 
             float dt = Time.unscaledDeltaTime;
 
+            if (FocusOnWater && !Cinematic)
+                Pitch = Mathf.MoveTowards(Pitch, Mathf.Clamp(Pitch, 10f, 30f), dt * 26f);
+
             if (Cinematic)
             {
                 _cinematicBlend = Mathf.MoveTowards(_cinematicBlend, 1f, dt * 6f);
@@ -128,7 +138,9 @@ namespace Silence
 
             if (Target == null) return;
 
-            Vector3 pivotTarget = Target.position + Vector3.up * (1.62f - (PlayerController.I != null && PlayerController.I.Mode == MoveMode.CrouchWalk ? 0.35f : 0f));
+            Vector3 pivotTarget = FocusOnWater
+                ? FocusPoint
+                : Target.position + Vector3.up * (1.62f - (PlayerController.I != null && PlayerController.I.Mode == MoveMode.CrouchWalk ? 0.35f : 0f));
             if (!_pivotInit)
             {
                 _pivot = pivotTarget;
@@ -148,16 +160,19 @@ namespace Silence
             // 1) 从头部沿后退方向打球形射线，撞到墙/顶/地板就把距离收短；
             // 2) 收紧要快（绝不穿墙一帧），离开遮挡后再慢慢拉回原距离；
             // 3) 若目标位置仍与墙体相交，再向枢轴收一点兜底。
-            float want = Distance;
+            float maxDist = FocusOnWater ? FocusDistance : Distance;
+            float want = maxDist;
             RaycastHit hit;
-            if (Physics.SphereCast(_pivot, 0.30f, back, out hit, Distance, mask, QueryTriggerInteraction.Ignore))
-                want = Mathf.Clamp(hit.distance - 0.06f, 0.8f, Distance);
+            if (Physics.SphereCast(_pivot, 0.30f, back, out hit, maxDist, mask, QueryTriggerInteraction.Ignore))
+                want = Mathf.Clamp(hit.distance - 0.06f, 0.8f, maxDist);
 
             bool shrinking = want < _curDist;
             if (shrinking) _curDist = Mathf.MoveTowards(_curDist, want, 60f * dt);
             else _curDist = Mathf.MoveTowards(_curDist, want, 2.8f * dt);
 
             Vector3 desired = _pivot + back * _curDist + Vector3.up * 0.12f;
+            // 只有进入巨人体内后才限制贴地（掌心外的出生平台高度比体内水面低得多）
+            if (GameState.InsideBody && desired.y < FloorY) desired.y = FloorY;
             for (int i = 0; i < 2; i++)
             {
                 if (!Physics.CheckSphere(desired, 0.24f, mask, QueryTriggerInteraction.Ignore)) break;
@@ -169,6 +184,7 @@ namespace Silence
             if (shrinking || _curDist < _lastDist - 0.001f) posK = 1f;   // 收紧时立刻跟上，避免慢半拍穿过墙体
             _lastDist = _curDist;
             _camPos = Vector3.Lerp(_camPos, desired, posK);
+            if (GameState.InsideBody && _camPos.y < FloorY) _camPos.y = FloorY;
             _camRot = rot;
 
             // 震屏

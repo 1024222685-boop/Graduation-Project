@@ -1,0 +1,47 @@
+{
+ "slug": "1960s-sports-car",
+ "triangles": 18555,
+ "texture_px": 2048,
+ "triangles_light": null,
+ "texture_px_light": null,
+ "files": {
+  "glb": {
+   "name": "1960s-sports-car.glb",
+   "bytes": 1156528
+  },
+  "blend": {
+   "name": "1960s-sports-car.blend",
+   "bytes": 1016179
+  },
+  "fbx": {
+   "name": "1960s-sports-car.fbx",
+   "bytes": 2098140
+  },
+  "obj": {
+   "name": "1960s-sports-car-obj.zip",
+   "bytes": 1061667
+  },
+  "usdz": {
+   "name": "1960s-sports-car.usdz",
+   "bytes": 1818047
+  }
+ },
+ "extras": {
+  "license": "CC0-1.0",
+  "source": "grab3d.com",
+  "dimensions_m": "1.732 x 4.417 x 1.300",
+  "triangles": 18555,
+  "textures": "PBR 2048px: base color, roughness, metallic, normal (baked)",
+  "generator": "Created by grab3d",
+  "created": "2026-10-19",
+  "real_size": "1960s sports coupe, approx. 4.4 x 1.7 x 1.3 m (L x W x H), wheel diameter 0.62 m",
+  "notes": "front faces -Y; generic, brand-free low 1960s fastback sports car: mustard yellow, very long hood between rounded fender humps, small oval grille, round headlights, short cut-off tail with four round tail lights, side vents, slim chrome bumpers, twin exhaust, chrome spoke wheels; 4 wheels are separate objects with origin on the hub (rotate around local X to roll); hollow cabin with transparent windows, two bucket seats and steering wheel; blank number plates, no brand, no logo, no text",
+  "set": "Cozy Retro Cars Kit"
+ },
+ "origin": {
+  "method": "procedural",
+  "detail": "Built procedurally with Blender scripts. The scripts were written with the help of an AI coding assistant. No generative AI model produced the geometry or textures directly.",
+  "ai_content": false,
+  "ai_assisted_code": true
+ }
+}

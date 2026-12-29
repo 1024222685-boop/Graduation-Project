@@ -12,6 +12,10 @@ namespace Silence
         public static Material StoneGiant;
         public static Material StoneGiantDark;
         public static Material StoneLight;
+        public static Material PathStone;
+        public static Material PathStoneDark;
+        public static Material Swamp;
+        public static Material SwampBed;
         public static Material Rock;
         public static Material Bronze;
         public static Material BronzeDark;
@@ -84,6 +88,22 @@ namespace Silence
             return m;
         }
 
+        /// <summary>半透明 Standard 材质（水面等）：Fade 模式，颜色 alpha 控制透明度。</summary>
+        public static Material TransparentLit(Color c, float alpha, float smooth, float metal)
+        {
+            Material m = Lit(c, smooth, metal);
+            if (m.HasProperty("_Mode")) m.SetFloat("_Mode", 3f);
+            if (m.HasProperty("_SrcBlend")) m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (m.HasProperty("_DstBlend")) m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (m.HasProperty("_ZWrite")) m.SetInt("_ZWrite", 0);
+            m.DisableKeyword("_ALPHATEST_ON");
+            m.EnableKeyword("_ALPHABLEND_ON");
+            m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            m.renderQueue = 3000;
+            m.SetColor("_Color", new Color(c.r, c.g, c.b, alpha));
+            return m;
+        }
+
         public static Material Emissive(Color c, float intensity, float smooth)
         {
             Material m = Lit(c, smooth, 0f);
@@ -133,6 +153,7 @@ namespace Silence
             Texture2D floorA = ProcTex.Stone(512, new Color(0.26f, 0.25f, 0.23f), new Color(0.06f, 0.06f, 0.065f), new Color(0.11f, 0.14f, 0.11f), 41, 0.7f);
             Texture2D runeA = ProcTex.RuneWall(512, 5);
             Texture2D sandA = ProcTex.Sand(512, 88);
+            Texture2D swampA = ProcTex.Swamp(512, 117);
 
             StoneGiant = Textured(giantA, Color.white, 0.12f, 0f, giantN, 3f);
             StoneGiantDark = Textured(giantA, new Color(0.62f, 0.63f, 0.60f), 0.08f, 0f, giantN, 5f);
@@ -141,6 +162,12 @@ namespace Silence
             StoneLight = Textured(giantA, new Color(1.25f, 1.2f, 1.1f), 0.18f, 0f, giantN, 4f);
             Rock = Textured(caveA, new Color(0.75f, 0.74f, 0.72f), 0.06f, 0f, caveN, 2f);
             Sand = Textured(sandA, Color.white, 0.05f, 0f, null, 24f);
+            // 可行走石板：偏暖的浅色石，和沼泽 / 海水 / 虚空都能一眼分开
+            PathStone = Textured(giantA, new Color(1.50f, 1.32f, 1.02f), 0.20f, 0f, giantN, 3.2f);
+            PathStoneDark = Textured(giantA, new Color(0.72f, 0.64f, 0.52f), 0.12f, 0f, giantN, 4.4f);
+            // 沼泽：自然界的暗橄榄绿 / 褐泥 / 浮萍色
+            Swamp = Textured(swampA, Color.white, 0.72f, 0f, null, 4f);
+            SwampBed = Lit(new Color(0.055f, 0.060f, 0.036f), 0.30f, 0f);
 
             Bronze = Lit(new Color(0.42f, 0.34f, 0.22f), 0.62f, 0.85f);
             BronzeDark = Lit(new Color(0.23f, 0.19f, 0.13f), 0.42f, 0.7f);

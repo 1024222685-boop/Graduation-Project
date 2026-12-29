@@ -747,4 +747,83 @@ namespace Silence
             }
         }
     }
+
+    /// <summary>石臼压板：只有掷出的石子落在附近（DecoyField 余响）才会触发，玩家站上去无效；触发一次后锁存。</summary>
+    public class StonePlate : MonoBehaviour
+    {
+        public System.Action OnPressed;
+        public bool Pressed { get; private set; }
+        Renderer _ring;
+        Light _lamp;
+
+        public static StonePlate Create(Transform parent, Vector3 pos, float s)
+        {
+            Puz.Init();
+            GameObject go = new GameObject("StonePlate");
+            go.transform.SetParent(parent, false);
+            go.transform.position = pos;
+            Prim.Cyl(go.transform, new Vector3(0f, 0.10f * s, 0f), 0.66f * s, 0.20f * s, Pal.StoneGiantDark, "Bowl");
+            Prim.Cyl(go.transform, new Vector3(0f, 0.21f * s, 0f), 0.46f * s, 0.08f * s, Pal.BronzeDark, "Dish");
+            GameObject ring = Prim.Glow(go.transform, new Vector3(0f, 0.255f * s, 0f), new Vector2(1.5f * s, 1.5f * s),
+                Quaternion.Euler(90f, 0f, 0f), Puz.PlateOff);
+            StonePlate p = go.AddComponent<StonePlate>();
+            p._ring = ring.GetComponent<Renderer>();
+            GameObject lgo = new GameObject("PlateLight");
+            lgo.transform.SetParent(go.transform, false);
+            lgo.transform.localPosition = new Vector3(0f, 0.45f * s, 0f);
+            Light l = lgo.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.color = new Color(0.5f, 0.86f, 1f);
+            l.range = 4.5f * s;
+            l.intensity = 0.35f;
+            l.shadows = LightShadows.None;
+            p._lamp = l;
+            return p;
+        }
+
+        void Update()
+        {
+            if (Pressed) return;
+            if (DecoyField.Factor(transform.position + Vector3.up * 0.35f) < 0.62f)
+            {
+                Pressed = true;
+                if (_ring != null) _ring.sharedMaterial = Puz.PlateOn;
+                if (_lamp != null) _lamp.intensity = 1.5f;
+                if (AudioDirector.I != null) AudioDirector.I.Click();
+                if (HUD.I != null) HUD.I.Toast("石子落进石臼 —— 青色闸门散开了", 3.2f);
+                if (OnPressed != null) OnPressed();
+            }
+        }
+    }
+
+    /// <summary>青蓝色石闸：被石臼锁住，必须用石子砸中石臼才会打开（打开后永久保持）。</summary>
+    public class StoneGate : MonoBehaviour
+    {
+        public RuneGate Gate;
+        bool _open;
+        float _hintT;
+
+        public void Open()
+        {
+            if (_open) return;
+            _open = true;
+            if (Gate != null) Gate.SetOpen(true);
+        }
+
+        void Update()
+        {
+            if (_open || Gate == null) return;
+            PlayerController pc = PlayerController.I;
+            if (pc == null) return;
+            Vector3 d = pc.transform.position - Gate.transform.position;
+            bool near = Mathf.Abs(d.y) < 4f && new Vector2(d.x, d.z).magnitude < 9f;
+            if (!near) { _hintT = 0.8f; return; }
+            _hintT -= Time.deltaTime;
+            if (_hintT <= 0f)
+            {
+                _hintT = 6.5f;
+                if (HUD.I != null) HUD.I.Toast("青色的闸门被石臼锁着 —— 按 G 掷一颗石子砸进旁边的石臼", 4.2f);
+            }
+        }
+    }
 }

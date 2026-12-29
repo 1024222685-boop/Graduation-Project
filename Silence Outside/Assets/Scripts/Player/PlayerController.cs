@@ -47,6 +47,12 @@ namespace Silence
         bool _wasGrounded = true;
         bool _scriptedFall;
         Vector3 _scriptedVel;
+        bool _swampSink;
+        float _sinkT, _sinkDur, _sinkStartY, _sinkTargetY, _sinkYaw;
+        bool _seaDrown;
+        bool _drownSettled;
+        float _drownT, _drownDur, _drownYaw, _drownWaterY, _drownStartY;
+        Vector3 _drownStartPos, _drownDriftDir;
 
         public Transform FigureRoot { get { return _figure != null ? _figure.Root : transform; } }
         public PlayerFigure Figure { get { return _figure; } }
@@ -90,6 +96,8 @@ namespace Silence
             _cc.enabled = false;
             _scriptedFall = false;
             _scriptedVel = Vector3.zero;
+            _swampSink = false;
+            _seaDrown = false;
             transform.position = pos;
             transform.rotation = Quaternion.Euler(0f, yaw, 0f);
             _cc.enabled = true;
@@ -102,6 +110,8 @@ namespace Silence
                 _figure.Root.position = pos;
                 _figure.Root.rotation = Quaternion.Euler(0f, yaw, 0f);
             }
+            if (_figure != null) _figure.SetDrownPose(false);   // 复位溺水姿势与贴地修正
+            if (_cam != null) _cam.FocusOnWater = false;
             if (resetCamera && _cam != null) _cam.SetYaw(yaw);
         }
 
@@ -118,6 +128,47 @@ namespace Silence
             IsGrounded = false;
         }
 
+        /// <summary>掉进沼泽：关掉碰撞与操作，身体缓慢下沉（GameDirector 等到泥水没过腰部时结算失败）。</summary>
+        public void BeginSwampSink(float targetY, float duration)
+        {
+            _cc.enabled = false;
+            _scriptedFall = false;
+            _swampSink = true;
+            _sinkT = 0f;
+            _sinkDur = Mathf.Max(0.1f, duration);
+            _sinkStartY = transform.position.y;
+            _sinkTargetY = targetY;
+            _sinkYaw = _figure != null ? _figure.Root.eulerAngles.y : transform.eulerAngles.y;
+            _vel = Vector3.zero; _push = Vector3.zero; _yVel = 0f;
+            IsClimbing = false; HoldingBreath = false;
+        }
+
+        /// <summary>掉进海水：关掉碰撞与操作，身体先没入水里，再翻成俯卧、脸朝下漂在水面上。</summary>
+        public void BeginSeaDrown(float waterY, float duration)
+        {
+            _cc.enabled = false;
+            _scriptedFall = false;
+            _seaDrown = true;
+            _drownSettled = false;
+            _drownT = 0f;
+            _drownDur = Mathf.Max(0.1f, duration);
+            _drownWaterY = waterY;
+            _drownStartY = transform.position.y;
+            _drownYaw = _figure != null ? _figure.Root.eulerAngles.y : transform.eulerAngles.y;
+            _vel = Vector3.zero; _push = Vector3.zero; _yVel = 0f;
+            IsClimbing = false; HoldingBreath = false;
+            _drownStartPos = transform.position;
+            _drownDriftDir = Quaternion.Euler(0f, _drownYaw, 0f) * Vector3.forward;
+            if (_figure != null) _figure.SetDrownPose(true);   // 身体缓缓翻成俯卧、双手双脚朝下漂稳
+            // 镜头缓慢贴近漂浮的身体，不用从头顶直上直下看
+            if (_cam != null)
+            {
+                _cam.FocusOnWater = true;
+                _cam.FocusDistance = 3.8f;
+                _cam.FocusPoint = transform.position + _drownDriftDir * 0.7f + Vector3.up * 0.4f;
+            }
+        }
+
         void Update()
         {
             float dt = Time.deltaTime;
@@ -132,6 +183,63 @@ namespace Silence
                 IsGrounded = false;
                 Mode = MoveMode.Air;
                 UpdateFigure(Vector2.zero, 0f, false);
+                return;
+            }
+
+            if (_swampSink)
+            {
+                _sinkT = Mathf.Min(1f, _sinkT + dt / _sinkDur);
+                float y = Mathf.Lerp(_sinkStartY, _sinkTargetY, _sinkT);
+                Vector3 sp = transform.position;
+                sp.y = y;
+                transform.position = sp;
+                HoldingBreath = false;
+                HorizontalSpeed = 0f;
+                IsGrounded = true;
+                Mode = MoveMode.Idle;
+                if (_figure != null)
+                {
+                    _figure.Animate(transform.position, 0f, false, true, dt, 0f);
+                    // 下陷时身体微倾、左右挣扎
+                    float wiggle = Mathf.Sin(Time.time * 2.4f) * 5f;
+                    _figure.Root.rotation = Quaternion.Euler(4f + Mathf.Abs(wiggle) * 0.35f, _sinkYaw, wiggle);
+                }
+                return;
+            }
+
+            if (_seaDrown)
+            {
+                // 掉进水里：带着下落惯性向前滑出一小段，入水时轻轻侧倾并沉一下，再顺着浮力缓缓
+                // 翻成俯卧、脸朝下、双手双脚一并朝下浮到水面，最后所有动作衰减归零、静静漂着
+                if (!_drownSettled)
+                {
+                    _drownT = Mathf.Min(1f, _drownT + dt / _drownDur);
+                    float floatY = _drownWaterY + 0.04f;
+                    // 入水下沉再被浮力托起（一次平滑的起伏）
+                    float dip = Mathf.Sin(Mathf.Clamp01(_drownT / 0.9f) * Mathf.PI) * 0.34f;
+                    // 惯性前滑逐渐衰减
+                    float drift = 0.9f * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_drownT / 0.85f));
+                    // 快浮稳时残留的一点余波，随进度衰减到 0
+                    float tail = Mathf.Max(0f, 1f - _drownT);
+                    float settleBob = Mathf.Sin(Time.time * 2.1f) * 0.03f * tail * tail;
+                    Vector3 fpos = _drownStartPos + _drownDriftDir * drift;
+                    fpos.y = Mathf.Lerp(_drownStartY, floatY, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_drownT / 0.7f))) - dip + settleBob;
+                    transform.position = fpos;
+                    if (_figure != null && _figure.Root != null)
+                    {
+                        _figure.Root.position = fpos;
+                        float pitch = Mathf.Lerp(0f, 86f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_drownT / 0.62f)));
+                        float roll = Mathf.Sin(Mathf.Clamp01(_drownT / 0.7f) * Mathf.PI) * 10f * tail;   // 入水时轻微侧倾再回正
+                        _figure.Root.rotation = Quaternion.Euler(pitch, _drownYaw, roll);
+                    }
+                    if (_drownT >= 1f) _drownSettled = true;
+                }
+                if (_cam != null)
+                    _cam.FocusPoint = transform.position + _drownDriftDir * 0.78f + Vector3.up * 0.38f;
+                HoldingBreath = false;
+                HorizontalSpeed = 0f;
+                IsGrounded = false;
+                Mode = MoveMode.Air;
                 return;
             }
 
