@@ -34,6 +34,10 @@ namespace Silence
         float _musicFadeSpeed = 1f;
         const string MusicSolveig = "Music/solveig_song";
         const string MusicHeartAndSoul = "Music/heart_and_soul";
+        const string MusicBeethovenSym1 = "Music/beethoven_sym1";
+        const string MusicVltava = "Music/vltava";
+        const string MusicTodUndVerklaerung = "Music/tod_und_verklaerung";
+        const string MusicAdagioGMinor = "Music/adagio_g_minor";
 
         public float Master = 1f;
 
@@ -48,12 +52,10 @@ namespace Silence
             _music = MakeSource("Music", true);
             _music.volume = 0f;
 
-            _ambA.clip = BuildWind(1f, 6f);
-            _ambB.clip = BuildCaveAir(1.4f, 9f);
-            _drone.clip = BuildDrone(46f, 8f);
-
-            _stepStone = BuildStep(0.16f, 220f, 0.55f, 1300f);
-            _stepMetal = BuildStep(0.22f, 140f, 0.7f, 900f);
+            // 环境底噪（合成风声 / 石腔气流 / 低频嗡鸣）已整体移除：它们在各幕里持续作响、很吵
+            // 轻微脚步：以短促、柔和的鞋底擦地噪声为主，几乎不带低频鼓点
+            _stepStone = BuildStep(0.11f, 115f, 0.95f, 2400f, 0.10f);
+            _stepMetal = BuildStep(0.15f, 90f, 0.90f, 1800f, 0.12f);
             _pickup = BuildBell(new float[] { 523.25f, 783.99f, 1046.5f }, 2.4f);
             _alarm = BuildSweep(0.9f, 180f, 1400f, true);
             _death = BuildDeath();
@@ -68,9 +70,6 @@ namespace Silence
             _ambA.volume = 0f;
             _ambB.volume = 0f;
             _drone.volume = 0f;
-            _ambA.Play();
-            _ambB.Play();
-            _drone.Play();
         }
 
         AudioSource MakeSource(string n, bool loop)
@@ -113,6 +112,35 @@ namespace Silence
             PlayMusicClip(MusicSolveig, 0.62f, 1.4f);
         }
 
+        /// <summary>各幕关卡背景乐（均为卡拉扬指挥的版本）：1 大地巨人→贝多芬第一交响曲；2 海之巨人→斯美塔那《沃尔塔瓦河》；3 天空巨人→理查·施特劳斯《死与净化》。</summary>
+        public void PlayActMusic(int act)
+        {
+            if (act == 1) PlayMusicClip(MusicBeethovenSym1, 0.50f, 1.8f);
+            else if (act == 2) PlayMusicClip(MusicVltava, 0.52f, 1.8f);
+            else if (act == 3) PlayMusicClip(MusicTodUndVerklaerung, 0.50f, 2.0f);
+        }
+
+        /// <summary>序章进屋与卡琳对话的背景乐：斯捷潘·豪瑟（Stjepan Hauser）演奏的《G小调柔板》（阿尔比诺尼）。</summary>
+        public void PlayVeraTalkMusic()
+        {
+            PlayMusicClip(MusicAdagioGMinor, 0.44f, 2.6f);
+        }
+
+        /// <summary>点击“新游戏”时：Heart and Soul 从头开始播，不接主页面已经播到的位置。</summary>
+        public void RestartHeartAndSoul()
+        {
+            if (_music == null) return;
+            AudioClip c = Resources.Load<AudioClip>(MusicHeartAndSoul);
+            if (c == null) return;
+            _music.clip = c;
+            _music.loop = true;
+            _music.volume = 0f;
+            _musicTargetVol = 0.50f;
+            _musicFadeSpeed = 0.50f / 0.5f;
+            _music.time = 0f;
+            _music.Play();
+        }
+
         /// <summary>淡出当前背景音乐（例如开门进屋过场时让 Heart and Soul 停下）。</summary>
         public void FadeMusicOut(float seconds)
         {
@@ -141,11 +169,12 @@ namespace Silence
             _music.Play();
         }
 
+        /// <summary>环境底噪已移除（保留空实现以兼容各处调用），不再播放风声 / 气流 / 嗡鸣。</summary>
         public void Ambience(float wind, float air, float drone)
         {
-            _ambTargetA = Mathf.Clamp01(wind);
-            _ambTargetB = Mathf.Clamp01(air);
-            _droneTarget = Mathf.Clamp01(drone);
+            _ambTargetA = 0f;
+            _ambTargetB = 0f;
+            _droneTarget = 0f;
         }
 
         public void FadeAll(float seconds)
@@ -317,7 +346,7 @@ namespace Silence
             return c;
         }
 
-        AudioClip BuildStep(float seconds, float thumpFreq, float noiseAmt, float cut)
+        AudioClip BuildStep(float seconds, float thumpFreq, float noiseAmt, float cut, float thumpAmt = 0.8f)
         {
             int sr = 44100;
             int n = Mathf.RoundToInt(sr * seconds);
@@ -326,11 +355,11 @@ namespace Silence
             for (int i = 0; i < n; i++)
             {
                 float t = i / (float)sr;
-                float env = Mathf.Exp(-t * 26f);
+                float env = Mathf.Exp(-t * 34f);
                 float w = Noise();
                 lp += (w - lp) * Mathf.Clamp01(cut / sr * 6.283f);
                 float thump = Mathf.Sin(2f * Mathf.PI * thumpFreq * t * (1f - t * 1.5f)) * Mathf.Exp(-t * 34f);
-                d[i] = (lp * noiseAmt + thump * 0.8f) * env;
+                d[i] = (lp * noiseAmt + thump * thumpAmt) * env;
             }
             AudioClip c = AudioClip.Create("step", n, 1, sr, false);
             c.SetData(d, 0);

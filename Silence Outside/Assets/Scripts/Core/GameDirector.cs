@@ -158,10 +158,10 @@ namespace Silence
             }
             else if (stage == StageId.Prologue)
             {
-                // 阳光明媚的清晨：淡蓝白雾，明亮环境光
-                RenderSettings.fogColor = new Color(0.78f, 0.86f, 0.94f);
-                RenderSettings.fogDensity = 0.0016f;
-                RenderSettings.ambientLight = new Color(0.64f, 0.70f, 0.78f);
+                // 秋日傍晚（16:00）：暖橙粉薄雾，偏紫的柔和环境光
+                RenderSettings.fogColor = new Color(0.72f, 0.54f, 0.44f);
+                RenderSettings.fogDensity = 0.0022f;
+                RenderSettings.ambientLight = new Color(0.50f, 0.45f, 0.56f);
             }
             else
             {
@@ -235,6 +235,8 @@ namespace Silence
             StopAllCoroutines();
             SaveSystem.Delete();
             GameState.ResetAll();
+            // 点击“新游戏”：背景音乐从头播放，不接主页面已经播到的位置
+            if (AudioDirector.I != null) AudioDirector.I.RestartHeartAndSoul();
             StartCoroutine(StartGameRoutine(null));
         }
 
@@ -580,7 +582,7 @@ namespace Silence
             // ---- 交给玩家：这一段之后必须能走动、能进屋 ----
             HUD.I.Fade(0f, 1.2f);
             HUD.I.HideAll(false);
-            HUD.I.SetObjective("清晨 · 卡琳宅", "沿石径走到门廊，开门进屋");
+            HUD.I.SetObjective("傍晚 · 卡琳宅", "沿石径走到门廊，开门进屋");
             HUD.I.ShowControls(13f);
             HUD.I.Toast("WASD 移动    E 交互", 7f);
             Cinematic = false;
@@ -609,14 +611,14 @@ namespace Silence
                     HUD.I.Prompt("E   开门");   // 每帧重申，提示条才不会被 0.2 秒计时淡出
                     if (!promptShown)
                     {
-                        HUD.I.SetObjective("清晨 · 卡琳宅", "打开门，她在等你");
+                        HUD.I.SetObjective("傍晚 · 卡琳宅", "打开门，她在等你");
                         promptShown = true;
                     }
                 }
                 else if (!near && promptShown)
                 {
                     HUD.I.Prompt(null);
-                    HUD.I.SetObjective("清晨 · 卡琳宅", "沿石径走到门廊，开门进屋");
+                    HUD.I.SetObjective("傍晚 · 卡琳宅", "沿石径走到门廊，开门进屋");
                     promptShown = false;
                 }
 
@@ -630,8 +632,8 @@ namespace Silence
             HUD.I.Letterbox(1f);
             HUD.I.SetObjective("", "");
 
-            // 开门进屋过场开始：Heart and Soul 在此淡出，进屋后不再响
-            if (AudioDirector.I != null) AudioDirector.I.FadeMusicOut(1.8f);
+            // 开门进屋过场开始：Heart and Soul 在此淡出，切到客厅对话前正好停住，随后由对话背景乐《G小调柔板》接上
+            if (AudioDirector.I != null) AudioDirector.I.FadeMusicOut(0.5f);
 
             // 大门平时是关着的：走到门口后把它向内推开
             if (ps != null && ps.DoorHinge != null) StartCoroutine(SwingDoor(ps.DoorHinge));
@@ -722,7 +724,12 @@ namespace Silence
             Level = ls;
             World = ls.transform;
             ApplyEnvironment(StageId.Act1_1);
-            if (AudioDirector.I != null) AudioDirector.I.Ambience(0.28f, 0.90f, 0.62f);
+            if (AudioDirector.I != null)
+            {
+                AudioDirector.I.Ambience(0.28f, 0.90f, 0.62f);
+                // 第一幕背景乐：贝多芬第一交响曲（卡拉扬）
+                AudioDirector.I.PlayActMusic(1);
+            }
             if (!restore)
             {
                 GameState.Stage = StageId.Act1_1;
@@ -752,7 +759,12 @@ namespace Silence
             Level = ls;
             World = ls.transform;
             ApplyEnvironment(StageId.Act2_1);
-            if (AudioDirector.I != null) AudioDirector.I.Ambience(0.78f, 0.52f, 0.34f);
+            if (AudioDirector.I != null)
+            {
+                AudioDirector.I.Ambience(0.78f, 0.52f, 0.34f);
+                // 第二幕背景乐：斯美塔那《沃尔塔瓦河》（卡拉扬）
+                AudioDirector.I.PlayActMusic(2);
+            }
             if (!restore)
             {
                 GameState.Stage = StageId.Act2_1;
@@ -782,7 +794,12 @@ namespace Silence
             Level = ls;
             World = ls.transform;
             ApplyEnvironment(StageId.Act3_1);
-            if (AudioDirector.I != null) AudioDirector.I.Ambience(0.92f, 0.32f, 0.48f);
+            if (AudioDirector.I != null)
+            {
+                AudioDirector.I.Ambience(0.92f, 0.32f, 0.48f);
+                // 第三幕背景乐：理查·施特劳斯《死与净化》（卡拉扬）
+                AudioDirector.I.PlayActMusic(3);
+            }
             if (!restore)
             {
                 GameState.Stage = StageId.Act3_1;
@@ -881,6 +898,8 @@ namespace Silence
             HUD.I.Letterbox(1f);
             HUD.I.HideAll(true);
             if (AudioDirector.I != null) AudioDirector.I.Rumble(1f);
+            // 祭坛解谜完成：当前这尊巨人的背景乐淡出，幕终过场不再有音乐；下一幕生成时由 PlayActMusic 淡入新曲
+            if (AudioDirector.I != null) AudioDirector.I.FadeMusicOut(2.2f);
             Cam.Shake(0.6f, 3.4f);
             yield return new WaitForSeconds(2.2f);
 
@@ -1024,6 +1043,8 @@ namespace Silence
         {
             _dead = true;
             GameState.PerceptionDeaths++;
+            // 若是在祭坛拼写时警戒涨满：先关掉拼词界面，再走失败流程回到上一存档点
+            if (PuzzleUI.I != null && PuzzleUI.I.IsOpen) PuzzleUI.I.Close();
             if (Perception.I != null) Perception.I.Paused = true;
             if (AudioDirector.I != null)
             {
@@ -1355,7 +1376,9 @@ namespace Silence
                 Cursor.visible = false;
             }
 
-            if (Input.GetKeyDown(KeyCode.F5) && AcceptsGameplayInput)
+            // 手动存档：F5 随时可存（拼词界面打开时也可以），暂停菜单里也有「保存游戏」按钮；
+            // 自动存档逻辑（进关 / 进节 / 检查点）保持不变
+            if (Input.GetKeyDown(KeyCode.F5) && !Cinematic && !_busy && !_dead && !Paused && !InMenu)
             {
                 ManualSave();
             }

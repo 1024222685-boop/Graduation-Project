@@ -100,14 +100,14 @@ namespace Silence
             s.Car = car.transform;
             s.CarSeat = Prim.Group(car.transform, "CarSeat", new Vector3(-0.38f, 0.92f, -0.28f)).transform;
 
-            // 清晨的光：暖白太阳从镜头后方偏东照过来，正面打亮洋房
-            Env.SkyDome(t, new Color(0.20f, 0.46f, 0.86f), new Color(0.80f, 0.90f, 0.97f));
-            Env.Key(t, new Vector3(0.38f, -0.50f, 0.78f), new Color(1f, 0.95f, 0.84f), 1.95f, true);
-            Light fill = Env.Key(t, new Vector3(-0.45f, -0.28f, -0.85f), new Color(0.58f, 0.70f, 0.92f), 0.48f, false);
+            // 傍晚的光：16:00 的秋日傍晚 —— 天空上半深蓝紫、地平线暖橙粉，太阳压得很低
+            Env.SkyDome(t, new Color(0.16f, 0.20f, 0.44f), new Color(0.96f, 0.54f, 0.30f));
+            Env.Key(t, new Vector3(0.42f, -0.25f, 0.87f), new Color(1f, 0.66f, 0.40f), 1.55f, true);
+            Light fill = Env.Key(t, new Vector3(-0.45f, -0.28f, -0.85f), new Color(0.44f, 0.42f, 0.72f), 0.36f, false);
             fill.shadowStrength = 0f;
-            Env.Point(t, new Vector3(0f, 6f, 12f), new Color(1f, 0.96f, 0.88f), 40f, 0.7f);
-            Env.Point(t, new Vector3(0f, 5.4f, 27f), new Color(1f, 0.88f, 0.74f), 18f, 1.1f);
-            Env.Dust(t, new Vector3(0f, 4.5f, 10f), new Vector3(120f, 10f, 120f), 26, 0.03f, 0.11f, new Color(1f, 0.98f, 0.86f, 0.32f));
+            Env.Point(t, new Vector3(0f, 6f, 12f), new Color(1f, 0.82f, 0.60f), 40f, 1.0f);
+            Env.Point(t, new Vector3(0f, 5.4f, 27f), new Color(1f, 0.80f, 0.58f), 18f, 1.55f);
+            Env.Dust(t, new Vector3(0f, 4.5f, 10f), new Vector3(120f, 10f, 120f), 26, 0.03f, 0.11f, new Color(1f, 0.78f, 0.50f, 0.26f));
 
             // 高空薄云
             Env.CloudBank(t, new Vector3(-90f, 66f, 170f), 150f, 36f, 0.62f);

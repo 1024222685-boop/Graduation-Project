@@ -165,7 +165,7 @@ namespace Silence
         }
     }
 
-    // ---------------- 第 3 关：潮音浮标（记忆序列） ----------------
+    // ---------------- 第 3 关：潮音浮标（开关唤醒 · 记忆序列） ----------------
 
     public class SimonBuoy : Interactable
     {
@@ -179,16 +179,22 @@ namespace Silence
         }
     }
 
-    /// <summary>潮音浮标：四只浮标依次亮起，玩家按相同顺序逐个触碰；错了重来。</summary>
+    /// <summary>
+    /// 潮音浮标：起初四只浮标全暗；扳动旁边的开关（Lever）后，浮标按随机次序依次亮起又熄灭；
+    /// 玩家照着亮灯次序逐个触碰浮标。碰错了 → 开关自动弹回原位、亮灯次序重新洗牌，
+    /// 必须再拉一次开关才能重看新次序。全部按对后闸门打开。
+    /// </summary>
     public class SimonGate : MonoBehaviour
     {
         public RuneGate Gate;
+        public Lever Switch;
         public Renderer[] Orbs;
         public Light[] Lights;
-        readonly int[] _sequence = new int[] { 2, 0, 3, 1 };
+        readonly int[] _seq = new int[] { 2, 0, 3, 1 };
         int _step;
         bool _open;
         bool _playing;
+        bool _armed;    // 开关已扳下：处于亮灯展示 / 等待重按阶段
         Coroutine _replay;
 
         public static SimonGate Attach(RuneGate gate, Vector3[] slots, float s)
@@ -227,7 +233,48 @@ namespace Silence
 
         void Start()
         {
-            PlaySequence(1.4f);
+            // 初始：浮标全暗，等待玩家去扳旁边的开关
+            _armed = false;
+            _playing = false;
+            _step = 0;
+            for (int i = 0; i < _seq.Length; i++) SetLit(i, false);
+        }
+
+        /// <summary>开关被扳动：扳下 → 洗牌并亮起新的次序；扳回 → 终止本次序列、浮标熄灭。</summary>
+        public void OnLever(Lever lv)
+        {
+            if (_open) return;
+            _armed = lv != null && lv.IsDown;
+            if (!_armed)
+            {
+                if (_replay != null) StopCoroutine(_replay);
+                _playing = false;
+                _step = 0;
+                for (int i = 0; i < _seq.Length; i++) SetLit(i, false);
+                return;
+            }
+            ShuffleSequence();
+            PlaySequence(0.55f);
+        }
+
+        void ShuffleSequence()
+        {
+            int[] old = (int[])_seq.Clone();
+            for (int attempt = 0; attempt < 12; attempt++)
+            {
+                for (int i = 0; i < _seq.Length; i++) _seq[i] = i;
+                for (int i = _seq.Length - 1; i > 0; i--)
+                {
+                    int j = Random.Range(0, i + 1);
+                    int tmp = _seq[i];
+                    _seq[i] = _seq[j];
+                    _seq[j] = tmp;
+                }
+                bool same = true;
+                for (int i = 0; i < _seq.Length; i++)
+                    if (_seq[i] != old[i]) { same = false; break; }
+                if (!same) break;
+            }
         }
 
         void PlaySequence(float delay)
@@ -247,31 +294,30 @@ namespace Silence
         {
             _playing = true;
             _step = 0;
-            for (int i = 0; i < _sequence.Length; i++) SetLit(i, false);
+            for (int i = 0; i < _seq.Length; i++) SetLit(i, false);
             yield return new WaitForSeconds(delay);
-            for (int i = 0; i < _sequence.Length; i++)
+            for (int i = 0; i < _seq.Length; i++)
             {
-                int idx = _sequence[i];
+                int idx = _seq[i];
                 SetLit(idx, true);
                 if (AudioDirector.I != null) AudioDirector.I.Click();
-                yield return new WaitForSeconds(0.46f);
+                yield return new WaitForSeconds(0.48f);
                 SetLit(idx, false);
-                yield return new WaitForSeconds(0.26f);
+                yield return new WaitForSeconds(0.30f);
             }
             _playing = false;
-            if (HUD.I != null) HUD.I.Toast("按刚才亮起的顺序，逐个触碰浮标", 3.4f);
         }
 
         public void Press(int index)
         {
-            if (_open || _playing) return;
-            if (index == _sequence[_step])
+            if (_open || _playing || !_armed) return;
+            if (index == _seq[_step])
             {
                 _step++;
                 SetLit(index, true);
                 if (AudioDirector.I != null) AudioDirector.I.Click();
                 StartCoroutine(BlipOff(index));
-                if (_step >= _sequence.Length)
+                if (_step >= _seq.Length)
                 {
                     _open = true;
                     if (Gate != null) Gate.SetOpen(true);
@@ -280,9 +326,16 @@ namespace Silence
             }
             else
             {
+                // 点错：开关自己弹回原位、重新洗牌，必须再拉一次开关重看新次序
                 if (AudioDirector.I != null) AudioDirector.I.Rumble(0.25f);
-                if (HUD.I != null) HUD.I.Toast("顺序不对 —— 再听一遍", 2.4f);
-                PlaySequence(0.9f);
+                if (_replay != null) StopCoroutine(_replay);
+                _playing = false;
+                _armed = false;
+                _step = 0;
+                for (int i = 0; i < _seq.Length; i++) SetLit(i, false);
+                if (Switch != null) Switch.ResetUp();
+                ShuffleSequence();
+                if (HUD.I != null) HUD.I.Toast("碰错了 —— 开关回到原位，次序也变了", 2.8f);
             }
         }
 

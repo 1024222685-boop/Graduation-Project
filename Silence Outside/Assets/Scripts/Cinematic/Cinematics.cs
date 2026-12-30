@@ -106,7 +106,7 @@ namespace Silence
         static void SetCar(Transform car, float t, float t1, float t2, float t3)
         {
             if (car == null) return;
-            const float X0 = -42f, LaneZ = 4.3f, ArcX = 10.1f, ArcR = 4.5f, ArcCZ = 8.7f, DriveX = 14.6f, ParkZ = 12.4f;
+            const float X0 = -78f, LaneZ = 4.3f, ArcX = 10.1f, ArcR = 4.5f, ArcCZ = 8.7f, DriveX = 14.6f, ParkZ = 12.4f;
             float x = X0, y = 0.10f, z = LaneZ, rotY = 90f;
             if (t <= t1)
             {
@@ -140,7 +140,7 @@ namespace Silence
         {
             PrologueSetup s = d.World != null ? d.World.GetComponent<PrologueSetup>() : null;
             Transform car = s != null ? s.Car : null;
-            float t1 = 11.0f, t2 = 4.0f, t3 = 2.3f;   // 直线驶来 / 拐进车道 / 停稳
+            float t1 = 14.5f, t2 = 4.2f, t3 = 2.4f;   // 远处驶来 / 拐进车道 / 停稳
 
             Begin();
             d.Cinematic = true;
@@ -161,71 +161,108 @@ namespace Silence
             }
             yield return null;
 
-            // 一：清晨的长街——镜头守在无遮挡的马路上，先看一段空街，
-            // 车从画外街尾缓缓驶入镜头，再顺势跟住它；全程没有任何树木挡在前景。
-            Vector3 camA0 = new Vector3(5.0f, 2.05f, 0.65f);
-            Vector3 camA1 = new Vector3(4.1f, 1.90f, 1.00f);
-            Vector3 emptyLook = new Vector3(-15.5f, 1.05f, 16.0f);
-            Cut(d, camA0, emptyLook, 37f);
-            if (HUD.I != null) HUD.I.Fade(0f, 2.6f);
-            yield return Wait(0.8f);
-            Say("清晨。车沿着住宅区的长街，缓缓驶回来。", 5.2f);
+            // 一：傍晚的长街 —— 镜头不对着房子，而是沿着马路缓缓向前推进；
+            // 车从很远的街尾驶来，起初只在暮色里隐隐约约能看见一点轮廓，再慢慢进入视野。
+            Vector3 camA0 = new Vector3(35.5f, 1.76f, 4.78f);
+            Vector3 camA1 = new Vector3(27.2f, 1.62f, 4.48f);
+            Vector3 streetLook = new Vector3(-56f, 1.05f, 4.30f);
+            Cut(d, camA0, streetLook, 34f);
+            if (HUD.I != null) HUD.I.Fade(0f, 2.4f);
+            yield return Wait(0.7f);
+            Say("时间：16：00，西元2066，秋", 5.8f);
             float t = 0f;
-            const float shotA = 8.2f;
+            const float shotA = 8.0f;
             while (t < shotA && !_skip)
             {
                 t += Time.deltaTime;
                 SetCar(car, t, t1, t2, t3);
                 float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / shotA));
                 d.Cam.CinePos = Vector3.Lerp(camA0, camA1, k);
-                // 前 2.6 秒镜头看着空街（车还在画外），随后平稳转向驶入画面的车
-                float pick = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - 2.6f) / 1.6f));
-                Vector3 carLook = (car != null ? car.position : new Vector3(-20f, 0.5f, 4.3f)) + Vector3.up * 0.80f;
-                d.Cam.CineLook = Vector3.Lerp(emptyLook, carLook, pick);
-                d.Cam.CineFov = Mathf.Lerp(37f, 34.5f, k);
+                // 前半段只望着暮色里的长街，后半段视线才慢慢偏向远道而来的车
+                Vector3 carFar = (car != null ? car.position : new Vector3(-60f, 0.5f, 4.3f)) + Vector3.up * 0.72f;
+                float pick = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - 3.6f) / 3.4f));
+                d.Cam.CineLook = Vector3.Lerp(streetLook, carFar, pick);
+                d.Cam.CineFov = Mathf.Lerp(34f, 31.5f, k);
                 yield return null;
             }
             if (_skip) { SkipIntro(d, car); yield break; }
 
-            // 二：贴着车道跟拍——车在两边都是房子的街上继续驶近
-            Say("前面就是卡琳宅。", 3.6f);
-            while (t < t1 && !_skip)
+            // 二：切到轮胎底部 —— 贴近前轮的低机位，沿车身外侧（右侧）缓缓升高绕到车屁股后面，绝不穿过车体
+            Vector3 cpStart = car != null ? car.position : new Vector3(-30f, 0.1f, 4.3f);
+            Quaternion crStart = car != null ? car.rotation : Quaternion.identity;
+            Cut(d, cpStart + crStart * new Vector3(1.05f, 0.24f, 1.44f), cpStart + crStart * new Vector3(0.62f, 0.28f, 1.12f), 29f);
+            const float shotB = 5.8f;
+            float tb = 0f;
+            while (tb < shotB && !_skip)
             {
+                tb += Time.deltaTime;
+                SetCar(car, t + tb, t1, t2, t3);
+                float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(tb / shotB));
+                Vector3 cp = car != null ? car.position : cpStart;
+                Quaternion cr = car != null ? car.rotation : Quaternion.identity;
+                // 绕车外侧的圆弧：前轮外侧（右前）→ 车身右侧 → 车尾正后方
+                float phi = Mathf.Lerp(36f, 168f, k) * Mathf.Deg2Rad;
+                float rad = Mathf.Lerp(1.78f, 4.85f, k);
+                float cy = Mathf.Lerp(0.24f, 1.15f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(k * 1.15f)));
+                Vector3 localPos = new Vector3(Mathf.Sin(phi) * rad, cy, Mathf.Cos(phi) * rad);
+                d.Cam.CinePos = cp + cr * localPos;
+                Vector3 lTire = cp + cr * new Vector3(0.62f, 0.28f, 1.12f);
+                Vector3 lRear = cp + cr * new Vector3(0.0f, 0.80f, -0.9f);
+                float lk = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((k - 0.15f) / 0.7f));
+                d.Cam.CineLook = Vector3.Lerp(lTire, lRear, lk);
+                d.Cam.CineFov = Mathf.Lerp(28f, 36f, k);
+                yield return null;
+            }
+            t += tb;
+            if (_skip) { SkipIntro(d, car); yield break; }
+
+            // 三：从车尾开始绕车环拍 —— 沿车身右侧绕到车头右前方，车同时拐进自家车道
+            const float shotC = 4.8f;
+            float tc = 0f;
+            while (tc < shotC && !_skip)
+            {
+                tc += Time.deltaTime;
                 t += Time.deltaTime;
                 SetCar(car, t, t1, t2, t3);
-                Vector3 cp = car != null ? car.position : new Vector3(-10f, 0.2f, 4.3f);
-                d.Cam.CinePos = cp + new Vector3(-5.4f, 1.45f, -5.2f);
-                d.Cam.CineLook = cp + Vector3.up * 0.75f;
-                d.Cam.CineFov = 38f;
+                float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(tc / shotC));
+                Vector3 cp = car != null ? car.position : new Vector3(0f, 0.15f, 8f);
+                Quaternion cr = car != null ? car.rotation : Quaternion.identity;
+                float phi = Mathf.Lerp(184f, 58f, k) * Mathf.Deg2Rad;
+                float rad = Mathf.Lerp(4.9f, 4.5f, k);
+                d.Cam.CinePos = cp + cr * new Vector3(Mathf.Sin(phi) * rad, Mathf.Lerp(1.50f, 1.42f, k), Mathf.Cos(phi) * rad);
+                d.Cam.CineLook = cp + Vector3.up * 0.82f;
+                d.Cam.CineFov = Mathf.Lerp(34f, 36f, k);
                 yield return null;
             }
             if (_skip) { SkipIntro(d, car); yield break; }
 
-            // 三：拐进车道、停在车库前（全程只走马路和自家车道，不会碰到任何房子）
-            Vector3 camC0 = new Vector3(1.8f, 3.2f, 5.6f);
-            Vector3 camC1 = new Vector3(6.6f, 1.95f, 9.2f);
-            Cut(d, camC0, new Vector3(12.6f, 1.2f, 10.2f), 40f);
-            Say("车拐进自家车道，停稳。像每一次回来一样。", 4.4f);
-            float tEnd = t1 + t2 + t3 + 1.4f;
-            while (t < tEnd && !_skip)
+            // 四：继续绕车 —— 从车头右前方绕过车头、车身左侧，一路绕回车尾左后侧，车正好停稳
+            const float shotD = 4.0f;
+            float td = 0f;
+            while (td < shotD && !_skip)
             {
+                td += Time.deltaTime;
                 t += Time.deltaTime;
+                float tCap = t1 + t2 + t3 + 1.4f;
+                if (t > tCap) t = tCap;
                 SetCar(car, t, t1, t2, t3);
-                float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - t1) / (tEnd - t1)));
+                float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(td / shotD));
                 Vector3 cp = car != null ? car.position : new Vector3(14.6f, 0.14f, 12.4f);
-                d.Cam.CinePos = Vector3.Lerp(camC0, camC1, k);
-                d.Cam.CineLook = Vector3.Lerp(new Vector3(13.4f, 1.2f, 9.8f), cp + Vector3.up * 0.85f, Mathf.Clamp01(k * 1.7f));
-                d.Cam.CineFov = Mathf.Lerp(40f, 34f, k);
+                Quaternion cr = car != null ? car.rotation : Quaternion.identity;
+                float phi = Mathf.Lerp(58f, -118f, k) * Mathf.Deg2Rad;
+                float rad = Mathf.Lerp(4.5f, 4.1f, k);
+                d.Cam.CinePos = cp + cr * new Vector3(Mathf.Sin(phi) * rad, Mathf.Lerp(1.42f, 1.62f, k), Mathf.Cos(phi) * rad);
+                d.Cam.CineLook = cp + Vector3.up * 0.84f;
+                d.Cam.CineFov = Mathf.Lerp(36f, 34f, k);
                 yield return null;
             }
             if (_skip) { SkipIntro(d, car); yield break; }
 
-            // 四：车窗里的侧影——他没有立刻下车
+            // 五：车窗里的侧影——他没有立刻下车
             Vector3 carPos = car != null ? car.position : new Vector3(14.6f, 0.14f, 12.4f);
             Vector3 seat = car != null ? car.TransformPoint(new Vector3(-0.38f, 1.04f, -0.28f)) : carPos + Vector3.up * 1.04f;
             Vector3 camD0 = new Vector3(10.6f, 1.85f, 11.1f);
             Cut(d, camD0, seat, 30f);
-            Say("他没有立刻下车。只是看着那栋房子。", 4.2f);
             yield return Shot(d, camD0, camD0 + new Vector3(0.8f, 0.03f, 0.55f), seat, seat, 4.6f, 30f, 27f);
             if (_skip) { SkipIntro(d, car); yield break; }
 
@@ -240,7 +277,6 @@ namespace Silence
             Cut(d, standCam, lookD, 40f);
             if (HUD.I != null) HUD.I.Fade(0f, 1.8f);
             yield return Wait(2.0f);
-            Say("卡琳宅。卡琳在屋里等他。", 4.0f);
             yield return Shot(d, standCam, standCam + new Vector3(1.0f, -0.3f, 1.2f), lookD, lookD, 3.8f, 40f, 36f);
 
             SkipIntro(d, car);
@@ -295,6 +331,8 @@ namespace Silence
             d.Player.Teleport(new Vector3(0.2f, 0.5f, 28.3f), 2f, true);
             d.Cam.SnapToPlayer();
             if (AudioDirector.I != null) AudioDirector.I.Ambience(0.16f, 0.45f, 0.42f);
+            // 进屋与卡琳对话：斯捷潘·豪瑟演奏的《G小调柔板》缓缓淡入
+            if (AudioDirector.I != null) AudioDirector.I.PlayVeraTalkMusic();
 
             // 表演器：卡琳会一边说一边点头、抬手比划，并始终看向玩家；玩家回话时也会点头示意
             PrologueSetup ps = d.World != null ? d.World.GetComponent<PrologueSetup>() : null;
@@ -395,6 +433,9 @@ namespace Silence
             yield return Shot(d, vLast, vLast + new Vector3(-0.06f, -0.01f, -0.03f), vFace, vFace, 5.2f, 25f, 24f);
             VeraSay(veraRig, false);
             yield return Wait(0.8f);
+
+            // 对话结束：柔板慢慢淡出（约 5.5 秒），之后黑场转入第一幕
+            if (AudioDirector.I != null) AudioDirector.I.FadeMusicOut(5.5f);
 
             VeraSay(veraRig, false);
             HeroSay(fig, false);
@@ -704,6 +745,7 @@ namespace Silence
             Vector3 l0b = new Vector3(0f, 15f, 118f);
             Cut(d, p0, l0, 40f);
             if (HUD.I != null) HUD.I.Fade(0f, 3.0f);
+            Say("黄沙漫天，几乎察觉不到生命气息", 3.0f);
             yield return Wait(1.6f);
             yield return Shot(d, p0, p0b, l0, l0b, 9.5f, 40f, 42f);
 
@@ -849,6 +891,23 @@ namespace Silence
             {
                 HUD.I.FadeInstant(1f);
                 HUD.I.StopSubtitle();
+                // 最后一个大模型说完话、黑场之后：屏幕正中显示题词，持续 3 秒再回主界面
+                HUD.I.ShowEndQuote("你必汗流满面，方得糊口，\n直到你归回尘土；\n因你本从尘土而出；\n你本是尘土，终将归于尘土。\n——《Bible,  Genesis 3:19》");
+            }
+            float qt = 0f;
+            while (qt < 15.0f)
+            {
+                qt += Time.unscaledDeltaTime;
+                yield return null;
+            }
+            if (HUD.I != null) HUD.I.HideEndQuote();
+            // 结尾黑屏题词结束后：结尾音乐缓缓淡出（约 2.8 秒），再留 1~2 秒安静，随后主界面才播放新音乐
+            if (AudioDirector.I != null) AudioDirector.I.FadeMusicOut(2.8f);
+            float ft = 0f;
+            while (ft < 3.1f)
+            {
+                ft += Time.unscaledDeltaTime;
+                yield return null;
             }
             Finish();
         }

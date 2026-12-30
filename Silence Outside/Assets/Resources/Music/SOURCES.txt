@@ -4,11 +4,46 @@
 1. solveig_song.mp3
    曲目：Edvard Grieg - Peer Gynt Suite No.2, Op.55: IV. Solveig's Song（索尔维格之歌）
    演奏：Eiji Oue / Minnesota Orchestra（专辑 Reveries）
-   来源：网易云音乐（曲目 ID 29600151），128 kbps MP3，332 秒
+   来源：网易云音乐（曲目 ID 29600151）
+   处理：已剪掉开头 42.15 秒的引子（该段并非《索尔维格之歌》主体，原约 0~42.2 秒为前奏段落），
+         从主旋律（A 小调）起点开始保留，共 290.5 秒；已做响度统一（loudnorm -18 LUFS），160 kbps MP3
    用途：终章 / 结尾过场动画背景音乐（循环播放）
 
 2. heart_and_soul.mp3
-   曲目：Heart and Soul（Hoagy Carmichael / Frank Loesser，1938）
-   演奏：Hoagy Carmichael（Remastered 版）
-   来源：网易云音乐（曲目 ID 1402953315），128 kbps MP3，183 秒
+   曲目：Heart And Soul（Hoagy Carmichael / Frank Loesser，1938，人声演唱版）
+   演唱：Al Bowlly 与 Geraldo 乐团（1938 年录音）
+   来源：网易云音乐（曲目 ID 562522205），196.8 秒
+   处理：已做响度统一（loudnorm -18 LUFS），重编码 160 kbps MP3；检测无爆豆/脉冲底噪
    用途：主菜单 → 序章开场/院子 背景音乐（循环，直到开门进屋过场时淡出）
+
+3. beethoven_sym1.mp3
+   曲目：Beethoven - Symphony No.1 in C, Op.21（贝多芬第一交响曲，四个乐章齐全）
+   指挥/演奏：Herbert von Karajan（卡拉扬）/ Berliner Philharmoniker（柏林爱乐）
+   专辑：Beethoven: 9 Symphonies - Herbert Von Karajan, Vol. 1
+   来源：网易云音乐（I 564212891 / II 564213328 / III 564212895 / IV 564212896）
+   处理：四乐章按顺序拼接（乐章间留约 0.45 秒间隙，去掉首尾静音），
+         整体线性衰减到 -19 LUFS，保留原有动态（LRA 19.5），重编码 160 kbps MP3，共 24 分 51 秒
+   用途：第一幕 · 地面/大地巨人 背景音乐（循环播放）
+
+4. vltava.mp3
+   曲目：Bedrich Smetana - Má vlast: Vltava（我的祖国：沃尔塔瓦河）
+   指挥/演奏：Herbert von Karajan（卡拉扬）/ Berliner Philharmoniker（柏林爱乐）
+   专辑：Berliner Philharmoniker Plays Smetana, Dvořák & Strauss II
+   来源：网易云音乐（曲目 ID 565066418）
+   处理：去掉首尾静音，整体线性衰减到 -19 LUFS，保留原有动态（LRA 19.8），160 kbps MP3，共 12 分 16 秒
+   用途：第二幕 · 海之巨人 背景音乐（循环播放）
+
+5. tod_und_verklaerung.mp3
+   曲目：Richard Strauss - Tod und Verklärung, Op.24（死与净化）
+   指挥/演奏：Herbert von Karajan（卡拉扬）/ Berliner Philharmoniker（柏林爱乐）
+   专辑：Ein Heldenleben / Tod und Verklärung（DG）
+   来源：网易云音乐（曲目 ID 26967163）
+   处理：去掉首尾静音，整体线性衰减到 -19 LUFS，保留原有动态（LRA 25.5），160 kbps MP3，共 25 分 22 秒
+   用途：第三幕 · 天空巨人 背景音乐（循环播放）
+
+6. adagio_g_minor.mp3
+   曲目：Tomaso Albinoni / Remo Giazotto - Adagio in G minor（G小调柔板）
+   演奏：Stjepan Hauser（斯捷潘·豪瑟，大提琴；专辑 Classic II）
+   来源：索尼音乐中国 官方视频「HAUSER「Albinoni Adagio (Official Video)」」（哔哩哔哩 BV1Tm421G7nK，音轨 227 kbps AAC）
+   处理：去掉首尾静音，整体线性衰减到 -18.5 LUFS，160 kbps MP3，共 5 分 52 秒
+   用途：序章进屋与卡琳对话时的背景音乐（对话结束缓慢淡出）

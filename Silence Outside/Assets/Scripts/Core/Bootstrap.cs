@@ -13,15 +13,16 @@ namespace Silence
             if (_started) return;
             _started = true;
 
+            // 帧率目标 60：适度降低阴影/抗锯齿/附加灯开销，稳定在 60 帧附近
             Application.targetFrameRate = 60;
             QualitySettings.vSyncCount = 1;
-            QualitySettings.shadowDistance = 260f;
+            QualitySettings.shadowDistance = 120f;
             QualitySettings.shadowCascades = 2;
-            QualitySettings.shadowResolution = ShadowResolution.High;
-            QualitySettings.antiAliasing = 4;
-            QualitySettings.pixelLightCount = 6;
-            QualitySettings.softParticles = true;
-            QualitySettings.lodBias = 2f;
+            QualitySettings.shadowResolution = ShadowResolution.Medium;
+            QualitySettings.antiAliasing = 2;
+            QualitySettings.pixelLightCount = 4;
+            QualitySettings.softParticles = false;
+            QualitySettings.lodBias = 1.5f;
 
             // 关掉模板场景自带的相机与灯光，一切由 GameDirector 生成
             Camera[] cams = UnityEngine.Object.FindObjectsOfType<Camera>();

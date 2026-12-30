@@ -112,7 +112,7 @@ namespace Silence
                 ZoneMult = 1f;
                 ZoneLabel = "";
                 _dead = false;
-                if (HUD.I != null) HUD.I.UpdatePerception(Value, 0);
+                if (HUD.I != null) { HUD.I.AlertBlink = false; HUD.I.UpdatePerception(Value, 0); }
                 if (Pal.Ready) Pal.SetRuneLevel(0.08f, new Color(1f, 0.42f, 0.28f));
                 return;
             }
@@ -143,6 +143,34 @@ namespace Silence
             {
                 source = 0f;
                 recovery = 18f;
+            }
+
+            // 在祭坛拼写最终单词时：警戒条不受移动 / 静止影响，持续上涨；
+            // 涨满即按「警戒过载」失败，从上一个存档点复活重新拼写
+            if (GameDirector.I != null && GameDirector.I.PuzzleOpen)
+            {
+                source = 20f;
+                recovery = 0f;
+            }
+
+            // 天空巨人全局红光：被照到且没蹲下 → 警戒条先直接升到 65% 左右，之后不再缓慢下降：
+            //   疾跑 → 继续涨得更快；行走 → 保持原来的涨速；站着也会慢慢升高；
+            //   只有屏息（Q）才能把它压下去。蹲下则完全不触发（无任何文字提示）
+            bool crouched = _p.Crouched || _p.Mode == MoveMode.CrouchIdle || _p.Mode == MoveMode.CrouchWalk;
+            SkySweepLight sweep = SkySweepLight.I;
+            Vector3 bodyPos = _p.transform.position + Vector3.up * 0.9f;
+            bool litBySweep = sweep != null && sweep.IsLit(bodyPos);
+            bool sweepNear = sweep != null && sweep.IsApproaching(bodyPos);
+
+            if (litBySweep && !crouched && !_p.HoldingBreath)
+            {
+                // 照到即抬到 65% 左右（约 0.2 秒），已有的更高值不受影响
+                if (Value < 65f) Value = Mathf.MoveTowards(Value, 65f, 240f * dt);
+                if (_p.Mode == MoveMode.Sprint)
+                    source = (source + 6f) * 1.8f;      // 疾跑：涨得更快
+                else if (source <= 0f)
+                    source = 6f;                        // 站立：缓慢升高（行走保持原涨速）
+                recovery = 0f;                          // 不自行回落，只能靠屏息
             }
 
             // 器具与石子余响只削弱「上涨」，不削弱恢复
@@ -181,6 +209,8 @@ namespace Silence
 
             if (HUD.I != null)
             {
+                // 红光快扫到且没蹲下：警戒条一闪一闪（不弹提示文字）
+                HUD.I.AlertBlink = sweepNear && !litBySweep && !crouched;
                 HUD.I.UpdatePerception(Value, State);
             }
 

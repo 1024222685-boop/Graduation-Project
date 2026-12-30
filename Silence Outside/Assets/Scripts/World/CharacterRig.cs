@@ -464,6 +464,7 @@ namespace Silence
 
         readonly Dictionary<string, float> _clipGroundOffsets = new Dictionary<string, float>();
         float _groundOffset, _targetGroundOffset;
+        float _groundProbe;
         bool _dynamicGround;
         bool _groundAlign;
         Renderer[] _feetRenderers;
@@ -1180,19 +1181,24 @@ namespace Silence
                 _model.localPosition = _modelRestPos + new Vector3(0f, _groundOffset / Mathf.Max(0.0001f, _baseScale), 0f);
                 _model.localRotation = _modelRestRot;
 
-                // 站立 / 行走 / 蹲伏 / 蹲行 / 说话：每帧用真实蒙皮最低点把脚底贴到地面，
-                // 彻底消除蹲行时双脚同时离地造成的浮空，同时保证不低于地面而陷入。
+                // 站立 / 行走 / 蹲伏 / 蹲行 / 说话：用真实蒙皮最低点把脚底贴到地面（每 0.07 秒采样一次，
+                // 不必每帧重新 BakeMesh + 遍历全部顶点，能明显减轻 CPU 压力，贴地效果几乎无差别）。
                 if (_dynamicGround && (_state == IdleKey || _state == WalkKey || _state == CrouchKey || _state == CrouchWalkKey || _state == TalkKey))
                 {
-                    float feetY = MinSkinnedY(_model.gameObject);
-                    if (feetY < 1e8f)
+                    _groundProbe -= Time.deltaTime;
+                    if (_groundProbe <= 0f)
                     {
-                        float err = feetY - (transform.position.y - GroundBias);
-                        if (Mathf.Abs(err) < 0.6f)
+                        _groundProbe = 0.07f;
+                        float feetY = MinSkinnedY(_model.gameObject);
+                        if (feetY < 1e8f)
                         {
-                            _groundOffset -= err;
-                            _targetGroundOffset = _groundOffset;
-                            _model.localPosition = _modelRestPos + new Vector3(0f, _groundOffset / Mathf.Max(0.0001f, _baseScale), 0f);
+                            float err = feetY - (transform.position.y - GroundBias);
+                            if (Mathf.Abs(err) < 0.6f)
+                            {
+                                _groundOffset -= err;
+                                _targetGroundOffset = _groundOffset;
+                                _model.localPosition = _modelRestPos + new Vector3(0f, _groundOffset / Mathf.Max(0.0001f, _baseScale), 0f);
+                            }
                         }
                     }
                 }

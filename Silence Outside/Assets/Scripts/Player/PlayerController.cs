@@ -363,7 +363,7 @@ namespace Silence
                 _yVel = JumpSpeed;
                 JumpedThisFrame = true;
                 IsGrounded = false;
-                if (AudioDirector.I != null) AudioDirector.I.Step(false, 0.5f);
+                if (AudioDirector.I != null) AudioDirector.I.Step(false, 0.22f);
             }
 
             _yVel += Gravity * dt;
@@ -419,7 +419,7 @@ namespace Silence
                 if (_stepAccum > interval)
                 {
                     _stepAccum = 0f;
-                    if (AudioDirector.I != null) AudioDirector.I.Step(false, _crouchHeld ? 0.22f : 0.4f);
+                    if (AudioDirector.I != null) AudioDirector.I.Step(false, _crouchHeld ? 0.13f : 0.26f);
                 }
             }
             else _stepAccum = Mathf.Max(0f, _stepAccum - dt * 0.6f);

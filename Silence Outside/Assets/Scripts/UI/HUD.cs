@@ -19,6 +19,9 @@ namespace Silence
         Image _barRight;
         RawImage _grain;
         Image _vignette;
+        Text _endQuote;
+        /// <summary>天空巨人红光快扫到时：让警戒条一闪一闪。</summary>
+        public bool AlertBlink;
         RectTransform _meter;
         bool _meterEnabled;
 
@@ -219,10 +222,17 @@ namespace Silence
             _fade = UIRoot.Panel(r, new Color(0f, 0f, 0f, 1f), Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
             Stretch(_fade.rectTransform);
 
+            // 结尾黑屏题词：居中显示在黑色淡出层之上
+            _endQuote = UIRoot.Label(r, "", 34, new Color(0.94f, 0.91f, 0.85f, 0f), TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 0f), new Vector2(1500f, 520f));
+            _endQuote.lineSpacing = 1.35f;
+            _endQuote.gameObject.SetActive(false);
+
             ApplyLetterbox(1f);
             ShowTray(false);
 
-            // 标题卡要盖在淡入淡出层之上：幕间标题正是要在黑场上出现
+            // 标题卡 / 结尾题词要盖在淡入淡出层之上：正是要在黑场上出现
+            if (_endQuote != null) _endQuote.transform.SetAsLastSibling();
             if (_titleGroup != null) _titleGroup.SetAsLastSibling();
         }
 
@@ -648,6 +658,19 @@ namespace Silence
                 _ticks[i].color = c;
             }
 
+            // 红光快扫到玩家：整条警戒条闪红提醒（不弹任何文字提示）
+            if (AlertBlink)
+            {
+                float bl = 0.30f + 0.70f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 10f));
+                for (int i = 0; i < _ticks.Length; i++)
+                {
+                    float local = i / (float)_ticks.Length;
+                    Color rc = Color.Lerp(new Color(1f, 0.34f, 0.24f, 1f), new Color(1f, 0.10f, 0.07f, 1f), local);
+                    rc.a = (i < lit ? 0.95f : 0.32f) * bl;
+                    _ticks[i].color = rc;
+                }
+            }
+
             Color sc = state == 0 ? UIRoot.Dim : (state == 1 ? UIRoot.Warn : UIRoot.Danger);
             if (state != 2 && state != 1) sc = new Color(0.6f, 0.66f, 0.7f, 1f);
             _stateText.color = sc;
@@ -783,9 +806,29 @@ namespace Silence
         }
 
         /// <summary>回到主菜单 / 重新开局前清空所有临时文字与状态。</summary>
+        /// <summary>结尾黑屏题词（居中，显示在黑场之上）。</summary>
+        public void ShowEndQuote(string text)
+        {
+            if (_endQuote == null) return;
+            _endQuote.text = text;
+            _endQuote.gameObject.SetActive(true);
+            _endQuote.transform.SetAsLastSibling();
+            Color c = _endQuote.color;
+            c.a = 1f;
+            _endQuote.color = c;
+        }
+
+        public void HideEndQuote()
+        {
+            if (_endQuote == null) return;
+            _endQuote.gameObject.SetActive(false);
+        }
+
         public void ResetForMenu()
         {
             StopAllCoroutines();
+            AlertBlink = false;
+            HideEndQuote();
             _subRoutine = null;
             _subTimer = 0f;
             _toastTimer = 0f;

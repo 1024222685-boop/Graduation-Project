@@ -263,6 +263,14 @@ namespace Silence
             if (_stick != null) _stick.localRotation = Quaternion.Euler(_down ? 30f : -28f, 0f, 0f);
             if (OnUse != null) OnUse();
         }
+
+        /// <summary>把开关自己弹回原位（不触发 OnUse）。</summary>
+        public void ResetUp()
+        {
+            if (!_down) return;
+            _down = false;
+            if (_stick != null) _stick.localRotation = Quaternion.Euler(-28f, 0f, 0f);
+        }
     }
 
     /// <summary>灯机关：灯的状态与目标图案一致时，闸门打开。</summary>
@@ -824,6 +832,126 @@ namespace Silence
                 _hintT = 6.5f;
                 if (HUD.I != null) HUD.I.Toast("青色的闸门被石臼锁着 —— 按 G 掷一颗石子砸进旁边的石臼", 4.2f);
             }
+        }
+    }
+
+    /// <summary>
+    /// 第三幕（天空巨人）全局警戒红光：一束红色光幕绕胸腔中轴环形扫射。
+    /// 被照到且没蹲下 → 警戒值成倍上涨；蹲下完全不触发；光束快扫到玩家时警戒条闪烁提醒（不弹文字提示）；
+    /// 穿过最后一关（第八关）的闸门之后红光自动消失，不再出现。
+    /// </summary>
+    public class SkySweepLight : MonoBehaviour
+    {
+        public static SkySweepLight I;
+
+        public float AngularSpeed = 46f;       // 度/秒，绕中轴一圈约 7.8 秒
+        public float LitHalfAngle = 12f;       // 被照到的半角（度）
+        public float ApproachAngle = 46f;      // 光束接近时的预警角度范围（度）
+        public float LitMultiplier = 2.4f;     // 被照到时警戒上涨倍率
+
+        Vector3 _center;
+        Vector3 _gatePos;
+        Vector3 _gateDir;
+        float _gateRadius = 5f;
+        Transform _pivot;
+        Light _lamp;
+        float _angDeg = 205f;
+        bool _done;
+
+        public bool Active { get { return !_done && _pivot != null && _pivot.gameObject.activeSelf; } }
+
+        /// <summary>在胸腔中部建起可旋转的红光光幕（由 ActBuilder 在第三幕调用）。</summary>
+        public void Configure(Transform parent, float scale, Vector3 gatePos, Vector3 gateDir)
+        {
+            I = this;
+            _gatePos = gatePos;
+            _gateDir = gateDir;
+            _gateRadius = 4.6f * scale;
+            _center = transform.position;
+
+            GameObject pv = new GameObject("SweepBeam");
+            pv.transform.SetParent(transform, false);
+            pv.transform.localPosition = Vector3.zero;
+            pv.transform.localRotation = Quaternion.Euler(0f, _angDeg, 0f);
+            _pivot = pv.transform;
+
+            float radius = 9.2f * scale;                                        // 贴着环形石阶
+            float height = (Colossus.CeilBottom - Colossus.FloorTop + 0.8f) * scale;
+            float width = 4.2f * scale;
+            Material mat = Pal.GlowMat(new Color(1f, 0.12f, 0.08f, 0.34f), 1.55f, true);
+            Material core = Pal.GlowMat(new Color(1f, 0.22f, 0.12f, 0.55f), 2.0f, true);
+
+            // 两片背靠背的红色光幕（正反两面都看得见），从地面一直贯通到顶部；中间再叠一道更亮的芯
+            Prim.Glow(pv.transform, new Vector3(0f, 0f, radius), new Vector2(width, height), Quaternion.identity, mat);
+            Prim.Glow(pv.transform, new Vector3(0f, 0f, radius), new Vector2(width, height), Quaternion.Euler(0f, 180f, 0f), mat);
+            Prim.Glow(pv.transform, new Vector3(0f, 0f, radius), new Vector2(width * 0.28f, height), Quaternion.identity, core);
+            Prim.Glow(pv.transform, new Vector3(0f, 0f, radius), new Vector2(width * 0.28f, height), Quaternion.Euler(0f, 180f, 0f), core);
+
+            GameObject lg = new GameObject("SweepLamp");
+            lg.transform.SetParent(pv.transform, false);
+            lg.transform.localPosition = new Vector3(0f, 0f, radius * 0.82f);
+            _lamp = lg.AddComponent<Light>();
+            _lamp.type = LightType.Point;
+            _lamp.color = new Color(1f, 0.14f, 0.09f);
+            _lamp.range = 18f * scale;
+            _lamp.intensity = 3.0f;
+            _lamp.shadows = LightShadows.None;
+        }
+
+        void DisableForever()
+        {
+            _done = true;
+            if (_pivot != null) _pivot.gameObject.SetActive(false);
+        }
+
+        float DeltaTo(Vector3 pos)
+        {
+            float pa = Mathf.Atan2(pos.x - _center.x, pos.z - _center.z) * Mathf.Rad2Deg;
+            return Mathf.DeltaAngle(_angDeg, pa);
+        }
+
+        /// <summary>玩家正处在红光里（站立状态才会计入警戒）。</summary>
+        public bool IsLit(Vector3 pos)
+        {
+            if (!Active) return false;
+            return Mathf.Abs(DeltaTo(pos)) <= LitHalfAngle;
+        }
+
+        /// <summary>光束正在逼近玩家（旋转方向前方一段角度内）。</summary>
+        public bool IsApproaching(Vector3 pos)
+        {
+            if (!Active) return false;
+            float dl = DeltaTo(pos);
+            return dl > LitHalfAngle && dl <= LitHalfAngle + ApproachAngle;
+        }
+
+        void Update()
+        {
+            if (_done) return;
+            GameDirector d = GameDirector.I;
+            if (d == null || d.InMenu) { if (_pivot != null && _pivot.gameObject.activeSelf) _pivot.gameObject.SetActive(false); return; }
+
+            // 过了最后一关：必须同时满足「就在第八关闸门附近（三维距离，含高度）」且「已越过闸门平面」
+            // 才算通过。螺旋石阶下层绕圈的位置在同一平面方位上会重合（如第二关石阶就在闸门正下方），
+            // 所以必须把竖直高度算进距离里，否则下层一过就误判。
+            if (d.PlayerTransform != null && _gateDir.sqrMagnitude > 0.01f)
+            {
+                Vector3 pp = d.PlayerTransform.position;
+                Vector3 diff = pp - _gatePos;
+                if (diff.sqrMagnitude < _gateRadius * _gateRadius
+                    && diff.x * _gateDir.x + diff.z * _gateDir.z > 0.30f)
+                {
+                    DisableForever();
+                    return;
+                }
+            }
+
+            bool active = GameState.InsideBody && GameState.Act == 3;
+            if (_pivot.gameObject.activeSelf != active) _pivot.gameObject.SetActive(active);
+            if (!active) return;
+
+            _angDeg = Mathf.Repeat(_angDeg + AngularSpeed * Time.deltaTime, 360f);
+            _pivot.localRotation = Quaternion.Euler(0f, _angDeg, 0f);
         }
     }
 }
